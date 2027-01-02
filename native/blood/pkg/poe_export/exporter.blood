@@ -1950,6 +1950,9 @@ fn state_derived_description_with_items_and_tree(
         if !respec.is_empty() { setup.push("${gold}${if is_zh { "{重置：}" } else { "{Respec:} " }}${respec}") }
     }
 
+    let news = news_row(prev, sr, facts.prices, locale, gem_db, zh_dict)
+    if !news.is_empty() { setup.push("${gold}${if is_zh { "{本階段更新：}" } else { "{New:} " }}${news}") }
+
     let keep = keep_row(facts, locale, zh_dict)
     if !keep.is_empty() { setup.push("${gold}${if is_zh { "{務必保留：}" } else { "{Keep:} " }}${keep}") }
 
@@ -1958,7 +1961,7 @@ fn state_derived_description_with_items_and_tree(
     let boss = play_row(sr, true, locale, gem_db, zh_dict)
     lines.push(if is_zh { "<rgb(255, 105, 105)>{清怪：}${clear}" } else { "<rgb(110, 195, 255)>{Clear:} ${clear}" })
     lines.push(if is_zh { "<rgb(105, 220, 135)>{打王：}${boss}" } else { "<orange>{Boss:} ${boss}" })
-    let flames = flames_row(st, is_zh, facts.flames_pay)
+    let flames = if facts.flames_help { flames_row(st, is_zh, facts.flames_pay) } else { "" }
     if !flames.is_empty() { lines.push("${gold}${if is_zh { "{火焰：}" } else { "{Flames:} " }}${flames}") }
     // One set does all the fighting: put everything it uses in one row.
     let one = if same || (fights & 3u8) == 3u8 { 0u8 } else { fights & 3u8 }
@@ -1973,15 +1976,20 @@ fn state_derived_description_with_items_and_tree(
         let colors = ["<rgb(255, 105, 105)>", "<rgb(105, 220, 135)>", "<rgb(255, 220, 110)>", "<rgb(110, 195, 255)>"]
         for k in if same { [3u64, 0u64, 1u64, 2u64] } else { [0u64, 1u64, 2u64, 3u64] } {
             if on_set[k].is_empty() { continue }
-            let shown = if !same || k == 2u64 { labels[k].clone() } else if is_zh { "技能（套裝 I、II 相同，全部設為共用）" } else { "Skills (Sets I and II are the same, assign all to both)" }
+            let holds = if k == 2u64 || (k < 2u64 && split_gear) { set_weapons(st, k, locale, zh_dict) } else { "" }
+            let shown = if !same || k == 2u64 { "${labels[k]}$holds" } else if is_zh { "技能（套裝 I、II 相同，全部設為共用）" } else { "Skills (Sets I and II are the same, assign all to both)" }
             let hint = if same || one == 0u8 || k != one.to_u64() - 1u64 { "" } else if is_zh { "（平常都用這套）" } else { " (your normal set)" }
             let label = if is_zh { "{${shown}${hint}：}" } else { "{${shown}${hint}:} " }
-            set_rows.push("${colors[k]}${label}${std.text.join(on_set[k], sep)}")
+            let own = if k == 2u64 { own_set_three_passives(st) } else { 0u64 }
+            let more = if own == 0u64 { "" } else if is_zh { "（另有 $own 個專屬天賦，見天賦樹）" } else if own == 1u64 { " (and 1 passive of its own, see the tree)" } else { " (and $own passives of its own, see the tree)" }
+            set_rows.push("${colors[k]}${label}${std.text.join(on_set[k], sep)}$more")
         }
     }
 
     // Only risks the player can act on. PoB Notes carry the mechanics.
     let cautions = Vec.new<str>()
+    let dry = dry_caution(facts, is_zh)
+    if !dry.is_empty() { cautions.push(dry) }
     for eq in st.skills {
         if !eq.enabled { continue }
         let nm = loc_skill_name(eq.name, locale, gem_db, zh_dict)
@@ -2055,6 +2063,20 @@ fn state_derived_description_with_items_and_tree(
     }
     for part in [lines, set_rows, last] { for ln in part { setup.push(ln.clone()) } }
     std.text.join(setup, "\n")
+}
+
+// The last touch on a tooltip. The game reads "{" as the start of its own markup, and
+// Greentusk's lines come as one.
+fn player_lines(text: str, zh: bool) -> str {
+    let out = Vec.new<str>()
+    for ln in text.lines() {
+        if ln.starts_with("{褻瀆}") { out.push("${ln["{褻瀆}".len()..ln.len()]}（褻瀆）") }
+        else if ln.starts_with("{desecrated}") { out.push("${ln["{desecrated}".len()..ln.len()]} (desecrated)") }
+        else if zh { out.push(ln.replace("減益效果 在主手時", "減益效果\n在主手時").replace("受招架 在主手時", "受招架\n在主手時")) }
+        else if ln.ends_with(" Charm Slot") && ln != "Has 1 Charm Slot" && ln != "+1 Charm Slot" { out.push("${ln}s") }
+        else { out.push(ln.replace("Off-Hand Hits do not", "Off-Hand\nHits do not").replace("Main Hand All Hits", "Main Hand\nAll Hits")) }
+    }
+    std.text.join(out, "\n")
 }
 
 // ---------------------------------------------------------------------------
@@ -2149,18 +2171,19 @@ fn push_passive_entry(
     })
 }
 
-fn baseline_inv_text_local(slot: sebbuild.poe_types.ItemSlot, locale: sebbuild.poe_types.ExportLocale) -> str {
+// The build lists no item for this slot. `mana_lasts` is what the replays show.
+fn baseline_inv_text_local(slot: sebbuild.poe_types.ItemSlot, locale: sebbuild.poe_types.ExportLocale, mana_lasts: bool = false) -> str {
     if locale == .ZhTw {
         match slot {
-            .LifeFlask1 => "<green>{基準藥劑：}生命藥劑（依階段掉落替換為瞬回生命藥劑）",
-            .ManaFlask1 => "<green>{基準藥劑：}魔力藥劑（依階段掉落替換為瞬回魔力藥劑）",
-            _ => "<green>{基準護符：}護符（依階段掉落替換為解控護符）",
+            .LifeFlask1 => "<green>{生命藥劑：}任何一瓶都可以，等級越高回復越多",
+            .ManaFlask1 => if mana_lasts { "<green>{魔力藥劑：}任何一瓶都可以，這套配裝不喝也夠用" } else { "<green>{魔力藥劑：}任何一瓶都可以，等級越高回復越多" },
+            _ => "<green>{護符：}任何一個都可以，例如被冰凍時觸發的護符",
         }
     } else {
         match slot {
-            .LifeFlask1 => "<green>{Baseline Flask:} Life Flask (upgrade from drops to an instant Life Flask)",
-            .ManaFlask1 => "<green>{Baseline Flask:} Mana Flask (upgrade from drops to an instant Mana Flask)",
-            _ => "<green>{Baseline Charm:} Charm (upgrade from drops to a Freeze/Bleed-clearing Charm)",
+            .LifeFlask1 => "<green>{Life Flask:} any one will do. Higher levels recover more",
+            .ManaFlask1 => if mana_lasts { "<green>{Mana Flask:} any one will do. This build's Mana lasts without it" } else { "<green>{Mana Flask:} any one will do. Higher levels recover more" },
+            _ => "<green>{Charm:} any one will do, for example one that triggers when you are Frozen",
         }
     }
 }
@@ -2772,6 +2795,17 @@ fn localize_zh_tw_mageblood_effect_line(s: str) -> Option<str> {
 fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
     let s = line.trim()
     if s.is_empty() { return "" }
+    // Notes of our own data, not text of the game.
+    if s.starts_with("{unscalable}") || s.starts_with("{variant:") {
+        if find_substr(s, "}", 0u64) is .Some(end) { return localize_zh_tw_stat_line(s[(end + 1u64)..s.len()].clone(), zh_dict) }
+    }
+    for (head, zh) in [("Small Passive Skills in Radius also grant ", "範圍內小型天賦額外賦予："), ("Notable Passive Skills in Radius also grant ", "範圍內核心天賦額外賦予：")] {
+        if s.starts_with(head) && zh_dict.loc_via_mod_templates(s) is .None {
+            let rest = s[head.len()..s.len()].clone()
+            let text = localize_zh_tw_stat_line(rest, zh_dict)
+            if text != rest { return "$zh$text" }
+        }
+    }
     if localize_zh_tw_mageblood_legacy_id(sebbuild.poe_types.norm_key(s)) is .Some(leg_zh) {
         return leg_zh
     }
@@ -2859,9 +2893,9 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
     if s == "You cannot be Maimed" { return "你無法被癱瘓" }
     if s == "You cannot be Hindered" { return "你無法被阻礙" }
     if s == "You cannot be Blinded" { return "你無法被致盲" }
-    if s == "Upgrades Radius to Medium" { return "將範圍升級為中" }
-    if s == "Upgrades Radius to Large" { return "將範圍升級為大" }
-    if s == "Upgrades Radius to Very Large" { return "將範圍升級為極大" }
+    if s == "Upgrades Radius to Medium" { return "升級範圍至中" }
+    if s == "Upgrades Radius to Large" { return "升級範圍至大" }
+    if s == "Upgrades Radius to Very Large" { return "將範圍升級至非常大" }
     if s.starts_with("Can Allocate Passive Skills from the ") && s.ends_with("'s starting point") {
         let pfx_len = "Can Allocate Passive Skills from the ".len()
         let sfx_len = "'s starting point".len()
@@ -3193,7 +3227,8 @@ fn localize_zh_tw_tooltip_with_gems(
             }
         } else {
             for part in split_concatenated_mod_line(ln) {
-                out.push(localize_zh_tw_stat_line_with_gems(part, zh_dict, gem_db))
+                let zh = localize_zh_tw_stat_line_with_gems(part, zh_dict, gem_db)
+                if !zh.trim().is_empty() || part.trim().is_empty() { out.push(zh) }
             }
         }
     }
@@ -3291,7 +3326,8 @@ fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) 
             out.push(cleaned)
         } else {
             for part in split_concatenated_mod_line(ln) {
-                out.push(localize_zh_tw_stat_line(part, zh_dict))
+                let zh = localize_zh_tw_stat_line(part, zh_dict)
+                if !zh.trim().is_empty() || part.trim().is_empty() { out.push(zh) }
             }
         }
     }
@@ -3437,9 +3473,13 @@ priv fn build_stage_inventory_slots_with_items_and_bm(
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
     mirror_ws2: bool,
     has_blood_magic: bool,
+    marks: [str] = [],
+    mana_lasts: bool = false,
 ) -> Vec<sebbuild.poe_export_core.BuildInventorySlot> {
     let ws3_blocks = Vec.new<str>()
-    for it in items {
+    for at in 0u64..items.len() {
+        let it = items[at]
+        let mark = if at < marks.len() && !marks[at].is_empty() { "${marks[at]}\n" } else { "" }
         if it.slot == .Weapon3 || it.slot == .Offhand3 {
             let norm_it = sync_item_socket_count(normalize_item_affixes(it))
             let hdr = if locale == .ZhTw {
@@ -3453,7 +3493,7 @@ priv fn build_stage_inventory_slots_with_items_and_bm(
             let raw_tip = sebbuild.poe_export_core.item_slot_tooltip(norm_it, ws3_imps.view_of(), locale, zh_dict)
             let loc_tip = if locale == .ZhTw { localize_zh_tw_tooltip(raw_tip, zh_dict) } else { raw_tip }
             let q_tip = inject_item_quality_tooltip(loc_tip, norm_it.quality, locale)
-            ws3_blocks.push("${hdr}\n${q_tip}")
+            ws3_blocks.push("${hdr}\n$mark${q_tip}")
         }
     }
 
@@ -3475,7 +3515,9 @@ priv fn build_stage_inventory_slots_with_items_and_bm(
     let o1_uname = ""
     let stage_hi = clamp_level_bound(if stage_spec.char_lv > 100i32 { stage_spec.char_lv } else { 100i32 })
 
-    for it in items {
+    for at in 0u64..items.len() {
+        let it = items[at]
+        let mark = if at < marks.len() && !marks[at].is_empty() { "${marks[at]}\n" } else { "" }
         if it.slot == .LifeFlask1 { has_life = true }
         if it.slot == .ManaFlask1 { has_mana = true }
         if it.slot == .Charm1 { has_charm = true }
@@ -3486,7 +3528,7 @@ priv fn build_stage_inventory_slots_with_items_and_bm(
             let imps = lookup_base_implicits(norm_it, item_db_opt)
             let raw_tip = sebbuild.poe_export_core.item_slot_tooltip(norm_it, imps.view_of(), locale, zh_dict)
             let loc_tip = if locale == .ZhTw { localize_zh_tw_tooltip(raw_tip, zh_dict) } else { raw_tip }
-            let tip = inject_item_quality_tooltip(loc_tip, norm_it.quality, locale)
+            let tip = "$mark${inject_item_quality_tooltip(loc_tip, norm_it.quality, locale)}"
             let final_tip = if norm_it.slot == .Weapon1 && ws3_blocks.len() > 0u64 {
                 "${tip}\n${std.text.join(ws3_blocks, "\n")}"
             } else {
@@ -3496,13 +3538,13 @@ priv fn build_stage_inventory_slots_with_items_and_bm(
             let (iv_lo, iv_hi) = item_level_interval(norm_it, stage_spec)
             if norm_it.slot == .Weapon1 {
                 has_w1 = true
-                w1_tip = tip.clone()
+                w1_tip = tip[mark.len()..tip.len()].clone()
                 w1_iv_lo = iv_lo
                 w1_iv_hi = iv_hi
                 w1_uname = uname.clone()
             } else if norm_it.slot == .Offhand1 {
                 has_o1 = true
-                o1_tip = tip.clone()
+                o1_tip = tip[mark.len()..tip.len()].clone()
                 o1_iv_lo = iv_lo
                 o1_iv_hi = iv_hi
                 o1_uname = uname.clone()
@@ -3527,7 +3569,7 @@ priv fn build_stage_inventory_slots_with_items_and_bm(
         out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.LifeFlask1, locale), 0i32, 0i32, 1i32, stage_hi, ""))
     }
     if !has_mana && !has_blood_magic {
-        out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.ManaFlask1, locale), 1i32, 0i32, 1i32, stage_hi, ""))
+        out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.ManaFlask1, locale, mana_lasts), 1i32, 0i32, 1i32, stage_hi, ""))
     }
     if !has_charm {
         out.push(sebbuild.poe_export_core.make_inventory_slot("Charm1", baseline_inv_text_local(.Charm1, locale), 0i32, 0i32, 1i32, stage_hi, ""))
@@ -5080,6 +5122,11 @@ fn build_stage_build_doc_full_with_variants_and_tree(
         }
     }
 
+    for nid in set_three_passives(st) {
+        let note = set_three_note(st, nid, loc == .ZhTw)
+        asc_choice_notes.insert(nid, if asc_choice_notes.lookup(nid) is .Some(old) { "$old\n$note" } else { note })
+    }
+
     let passives = Vec.new<sebbuild.poe_export_core.BuildPassiveEntry>()
     let seen_pids = Set.new<str>()
     let rare_prefix = if loc == .ZhTw { "稀有" } else { "Rare" }
@@ -5100,6 +5147,9 @@ fn build_stage_build_doc_full_with_variants_and_tree(
     }
     for nid in st.ws2_nodes {
         push_passive_entry(nid, 2i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, gem_db, zh_dict, mut seen_pids, mut passives)
+    }
+    for nid in set_three_passives(st) {
+        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, gem_db, zh_dict, mut seen_pids, mut passives)
     }
     // Emit Voices-granted Sinister jewel sockets (e.g. 62152 `voices_jewel_slot1`) that are
     // unlocked by an allocated Voices jewel in `st.jewels`, while keeping unallocated regular
@@ -5160,6 +5210,13 @@ fn build_stage_build_doc_full_with_variants_and_tree(
         }
     }
 
+    let marks = jewel_marks(prev, st, facts.prices, loc == .ZhTw)
+    for jw in st.jewels {
+        let .Some(mark) = marks.lookup(jw.socket_nid) else { continue }
+        let pid = node_str_ids.lookup(jw.socket_nid) ?? i32_to_str(jw.socket_nid)
+        for i in 0u64..passives.len() { if passives[i].id == pid { passives[i].additional_text = "$mark\n${passives[i].additional_text}" } }
+    }
+
     // Build skills array
     let (eff_w1, eff_o1, eff_w2, eff_o2) = export_weapon_pairs(st)
     let skills = Vec.new<sebbuild.poe_export_core.BuildSkillEntry>()
@@ -5196,7 +5253,7 @@ fn build_stage_build_doc_full_with_variants_and_tree(
             id: sk_id,
             level_interval_lo: sk_req_lv,
             level_interval_hi: 100i32,
-            additional_text: "${if !is_spare(stage_res, eq, gem_db) { "" } else if loc == .ZhTw { "<orange>{可不裝：}這階段的戰鬥用不到\n" } else { "<orange>{Optional:} no fight of this stage uses it\n" }}${skill_tooltip(shown, loc, gem_db, zh_dict)}",
+            additional_text: "${if !is_spare(stage_res, eq, gem_db) { "" } else if loc == .ZhTw { "<orange>{可不裝：}這階段的戰鬥用不到\n" } else { "<orange>{Optional:} no fight of this stage uses it\n" }}${gem_mark(prev, eq, facts.prices, loc, gem_db, zh_dict)}${skill_tooltip(shown, loc, gem_db, zh_dict)}",
             support_skills: sup_entries,
         })
     }
@@ -5204,7 +5261,8 @@ fn build_stage_build_doc_full_with_variants_and_tree(
     // Build inventory slots (all 17 slots + base implicits + WS3 tooltips + mirrored WS2 + baseline flask/charm)
     let mirror_ws2 = state_uses_weapon_set_2_split(st)
     let has_bm = state_has_blood_magic(st, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
-    let inv_slots = build_stage_inventory_slots_with_items_and_bm(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict, mirror_ws2, has_bm)
+    let inv_slots = build_stage_inventory_slots_with_items_and_bm(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict, mirror_ws2, has_bm,
+        item_marks(prev, st, facts.prices, loc == .ZhTw).view_of(), facts.measured && !facts.dry_mana_boss && !facts.dry_mana_packs)
     // Karui Artefacts (49874): a Mana Flask also grants Guard for 4 seconds.
     if has_bm && st.asc_nodes.contains(49874i32) {
         for i in 0u64..inv_slots.len() {
@@ -5213,6 +5271,8 @@ fn build_stage_build_doc_full_with_variants_and_tree(
             inv_slots[i].additional_text = "${why}\n${inv_slots[i].additional_text}"
         }
     }
+    for i in 0u64..inv_slots.len() { inv_slots[i].additional_text = player_lines(inv_slots[i].additional_text, loc == .ZhTw) }
+    for i in 0u64..passives.len() { passives[i].additional_text = player_lines(passives[i].additional_text, loc == .ZhTw) }
     let desc = state_derived_description_with_items_and_tree(
         spec, stage_res, loc, gem_db, zh_dict, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities, prev, facts,
     )
@@ -6484,6 +6544,8 @@ fn build_pob2_xml_with_measured_ehp(
     let pob_stages = Vec.with_capacity<sebbuild.poe_export_core.PobStageSpec>(nstages)
     let note_lines = Vec.new<str>()
     note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact and paid skill costs. ${if measured.is_empty() { "Est EHP is the optimizer's estimate, not PoB's value" } else { "PoB EHP is PoB's own result for the weaker weapon set" }}. Missed hits, movement and interrupted channels reduce damage.")
+    let unread = pob_unread_note(sorted_results)
+    note_lines.push(unread)
 
     for i in 0u64..nstages {
         let sr = sorted_results.stages[i]
@@ -6518,8 +6580,8 @@ fn build_pob2_xml_with_measured_ehp(
         if ws3_items.len() > 0u64 { extra.push("WS3 Gear: ${std.text.join(ws3_items, ", ")}") }
         if sr.state.ws3_nodes.len() > 0u64 {
             let ns = Vec.new<str>()
-            for nid in sr.state.ws3_nodes { ns.push(i32_to_str(nid)) }
-            extra.push("WS3 Passives: ${std.text.join(ns, ",")}")
+            for nid in sr.state.ws3_nodes { ns.push(if raw_node(raw_tree, nid) is .Some(node) { node.name.clone() } else { i32_to_str(nid) }) }
+            extra.push("WS3 Passives: ${std.text.join(ns, ", ")}")
         }
         if ws3_skills.len() > 0u64 { extra.push("WS3 Skills: ${std.text.join(ws3_skills, " / ")}") }
         extra.push("Clear: ${play_row(sr, false, .En, gem_db, sebbuild.poe_export_core.ZhTwDict.empty())}")
@@ -7630,6 +7692,11 @@ pub fn export_unified_build(
         Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
     }
 
+    for sr in sorted_results.stages {
+        let gaps = unshown_parts(sr.state, gem_db, item_db_opt)
+        if !gaps.is_empty() { fail std.sys.IoError { kind: .Other { code: 1i32 }, path: "stage ${sr.stage_num} holds parts the files cannot show: ${std.text.join(gaps, ", ")}" } }
+    }
+
     // The simulator tells which presses and items matter. Results from before
     // presses were recorded have nothing to measure.
     let facts = [GuideFacts {} for _ in 0u64..sorted_results.stages.len()]
@@ -7646,7 +7713,9 @@ pub fn export_unified_build(
         for i in 0u64..sorted_results.stages.len() {
             let sr = sorted_results.stages[i]
             if !has_recorded_presses(sr) { continue }
+            let prices = stage_prices(world.economy, sr.state, find_stage_spec_for_res(spec, sr).tier)
             facts[i] = measure_guide_facts(world, spec, sr, if i > 0u64 { .Some(sorted_results.stages[i - 1u64].clone()) } else { .None })
+            facts[i].prices = prices
             sorted_results.stages[i] = with_useful_presses(sr, facts[i])
         }
     }

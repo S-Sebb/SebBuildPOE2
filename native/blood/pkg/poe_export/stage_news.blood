@@ -1,0 +1,235 @@
+// What a player has to get for a stage: what is new since the stage before, and what
+// the expensive parts cost by the same price list as the budget (poe_economy).
+namespace sebbuild.poe_export
+
+// Shares and prices below these are not worth a player's attention.
+const COSTLY_SHARE: f64 = 0.05
+const COSTLY_DIV: f64 = 0.5
+
+struct Priced {
+    name: str,
+    div: f64,
+}
+
+struct StagePrices {
+    total: f64 = 0.0,
+    items: Vec<f64> = [],    // as state.items
+    jewels: Vec<f64> = [],   // as state.jewels
+    supports: Vec<Priced> = [],
+}
+
+// The budget leaves the campaign out, so it has no prices either.
+fn stage_prices(db: sebbuild.poe_economy.EconomyDb, st: sebbuild.poe_types.BuildState, tier: sebbuild.poe_types.StageTier) -> Option<StagePrices> {
+    if tier == .Campaign { return .None }
+    let all = sebbuild.poe_economy.estimate_build_total_cost_div(db, st, tier)
+    let out = StagePrices { total: all.total_div }
+    out.items = [if i < all.per_slot_div.len() { all.per_slot_div[i].div } else { 0.0 } for i in 0u64..st.items.len()]
+    out.jewels = [sebbuild.poe_economy.estimate_jewel_cost_div(db, j, tier).div for j in st.jewels]
+    for eq in st.skills {
+        if !eq.enabled { continue }
+        for name in eq.supports {
+            let cost = sebbuild.poe_economy.estimate_lineage_support_cost_div(db, name, tier)
+            if cost.source != .Unknown { out.supports.push(Priced { name: name.clone(), div: cost.div }) }
+        }
+    }
+    .Some(out)
+}
+
+fn div_text(div: f64) -> str { if div >= 9.95 { fmt_f64_commas(div) } else { fmt_f64_1d(div) } }
+
+// Poe2db.tw/tw/Divine_Orb: 神聖石.
+fn about_div(div: f64, zh: bool) -> str { if zh { "約 ${div_text(div)} 神聖石" } else { "about ${div_text(div)} Div" } }
+
+priv fn same_lines(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> bool {
+    if a.affixes.len() != b.affixes.len() || a.unique_lines != b.unique_lines { return false }
+    for i in 0u64..a.affixes.len() { if a.affixes[i].text != b.affixes[i].text { return false } }
+    true
+}
+
+priv fn same_finish(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> bool {
+    a.augments == b.augments && a.anoint_name == b.anoint_name && a.quality == b.quality && a.catalyst == b.catalyst
+        && a.catalyst_quality == b.catalyst_quality && a.corrupted == b.corrupted && a.corrupted_implicit_lines == b.corrupted_implicit_lines
+}
+
+@derive(Copy, Eq)
+enum ItemNews { Same, Finished, Rolled, New }
+
+// Every old item answers for one new item only: a second copy has to be bought.
+fn items_news(prev: sebbuild.poe_types.BuildState, st: sebbuild.poe_types.BuildState) -> Vec<ItemNews> {
+    let out = [ItemNews.New for _ in 0u64..st.items.len()]
+    let used = [false for _ in 0u64..prev.items.len()]
+    for found in [ItemNews.Same, ItemNews.Finished, ItemNews.Rolled] {
+        for i in 0u64..st.items.len() {
+            if out[i] != .New { continue }
+            let it = st.items[i]
+            for k in 0u64..prev.items.len() {
+                let old = prev.items[k]
+                if used[k] || old.base_name != it.base_name || old.rarity != it.rarity { continue }
+                let fits = match found {
+                    .Same => same_lines(old, it) && same_finish(old, it),
+                    .Finished => same_lines(old, it) && (!old.corrupted || it.corrupted),
+                    _ => it.rarity == .Unique && old.name == it.name,
+                }
+                if !fits { continue }
+                used[k] = true
+                out[i] = found
+                break
+            }
+        }
+    }
+    out
+}
+
+fn jewel_is_new(prev: sebbuild.poe_types.BuildState, jw: sebbuild.poe_types.JewelRecord) -> bool {
+    for old in prev.jewels {
+        if old.kind == jw.kind && old.name == jw.name && old.base_name == jw.base_name && old.mod_keys == jw.mod_keys && old.mod_vals == jw.mod_vals
+            && old.keystone_name == jw.keystone_name && old.skill_name == jw.skill_name && old.ring_name == jw.ring_name && old.seed == jw.seed { return false }
+    }
+    true
+}
+
+const NEWS_COLOUR: str = "<rgb(255, 220, 110)>"
+
+priv fn mark(text: str, div: f64, zh: bool) -> str {
+    let price = if div >= COSTLY_DIV { if zh { "，${about_div(div, zh)}" } else { ", ${about_div(div, zh)}" } } else { "" }
+    if text.is_empty() && price.is_empty() { return "" }
+    "$NEWS_COLOUR{$text$price}"
+}
+
+// The first line of each item: new, kept or changed since the stage before.
+fn item_marks(prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState, prices: Option<StagePrices>, zh: bool) -> Vec<str> {
+    let news = if prev is .Some(old) { items_news(old.state, st) } else { [ItemNews.New for _ in 0u64..st.items.len()] }
+    let out = Vec.new<str>()
+    for i in 0u64..st.items.len() {
+        let div = if prices is .Some(p) { p.items[i] } else { 0.0 }
+        if prev is .None { out.push(if div >= COSTLY_DIV { "$NEWS_COLOUR{${about_div(div, zh)}}" } else { "" }); continue }
+        out.push(match news[i] {
+            .Same => "$NEWS_COLOUR{${if zh { "沿用上階段" } else { "Kept from the last stage" }}}",
+            .Finished => "$NEWS_COLOUR{${if zh { "沿用上階段，只改品質、鑲嵌、塗油或汙染" } else { "Kept, only quality, sockets, anoint or corruption change" }}}",
+            .Rolled => mark(if zh { "同一件傳奇，換數值更合適的" } else { "Same unique with other rolls" }, div, zh),
+            .New => mark(if zh { "新裝備" } else { "New" }, div, zh),
+        })
+    }
+    out
+}
+
+fn jewel_marks(prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState, prices: Option<StagePrices>, zh: bool) -> Map<i32, str> {
+    let out = Map.new<i32, str>()
+    for i in 0u64..st.jewels.len() {
+        let div = if prices is .Some(p) { p.jewels[i] } else { 0.0 }
+        let word = if prev is .Some(old) { if !jewel_is_new(old.state, st.jewels[i]) { continue } else if zh { "新珠寶" } else { "New" } } else { "" }
+        let text = if !word.is_empty() { mark(word, div, zh) } else if div >= COSTLY_DIV { "$NEWS_COLOUR{${about_div(div, zh)}}" } else { "" }
+        if !text.is_empty() { out.insert(st.jewels[i].socket_nid, text) }
+    }
+    out
+}
+
+priv fn worn(st: sebbuild.poe_types.BuildState, name: str) -> Option<sebbuild.poe_types.EquippedSkill> {
+    for eq in st.skills { if eq.enabled && eq.name == name { return .Some(eq.clone()) } }
+    .None
+}
+
+// What changed about one gem. Its level rises in nearly every stage and stands next to its name.
+fn gem_mark(prev: Option<sebbuild.poe_types.UnifiedStageResult>, eq: sebbuild.poe_types.EquippedSkill, prices: Option<StagePrices>,
+    locale: sebbuild.poe_types.ExportLocale, gem_db: sebbuild.poe_gems.GemDB, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let zh = locale == .ZhTw
+    let .Some(before) = prev else { return "" }
+    let old = worn(before.state, eq.name)
+    let names = Vec.new<str>()
+    for name in eq.supports {
+        if old is .Some(had) { if had.supports.contains(name) { continue } }
+        let div = 0.0
+        if prices is .Some(p) { for s in p.supports { if s.name == name { div = s.div } } }
+        let shown = loc_support_name(name, locale, gem_db, dict)
+        if old is .None && div < COSTLY_DIV { continue }
+        names.push(if div < COSTLY_DIV { shown } else if zh { "${shown}（${about_div(div, zh)}）" } else { "${shown} (${about_div(div, zh)})" })
+    }
+    let list = std.text.join(names, if zh { "、" } else { ", " })
+    let colon = if list.is_empty() { "" } else if zh { "：" } else { ":" }
+    if old is .None { return "$NEWS_COLOUR{${if zh { "新技能" } else { "New skill" }}$colon}${if zh || list.is_empty() { "" } else { " " }}$list\n" }
+    if list.is_empty() { "" } else if zh { "$NEWS_COLOUR{新輔助：}$list\n" } else { "$NEWS_COLOUR{New supports:} $list\n" }
+}
+
+priv fn item_label(it: sebbuild.poe_types.LiteralItem, locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    if it.rarity == .Unique { dict.loc_unique(it.name, locale) } else if locale == .ZhTw { localize_zh_tw_base_fallback(it.base_name, dict) } else { it.base_name.clone() }
+}
+
+// The dearest parts, equal names together.
+fn costly_parts(st: sebbuild.poe_types.BuildState, prices: StagePrices, locale: sebbuild.poe_types.ExportLocale,
+    gem_db: sebbuild.poe_gems.GemDB, dict: sebbuild.poe_export_core.ZhTwDict) -> Vec<Priced> {
+    let all = Vec.new<Priced>()
+    for i in 0u64..st.items.len() { all.push(Priced { name: item_label(st.items[i], locale, dict), div: prices.items[i] }) }
+    for i in 0u64..st.jewels.len() {
+        let jw = st.jewels[i]
+        let unique = dict.loc_unique(jw.name, locale)
+        let rare = jw.kind == .StandardRare || jw.kind == .TimeLost
+        all.push(Priced { name: if !rare { unique } else if locale == .ZhTw { "稀有${localize_zh_tw_base_fallback(jw.base_name, dict)}" } else { "rare ${jw.base_name}" }, div: prices.jewels[i] })
+    }
+    for s in prices.supports { all.push(Priced { name: loc_support_name(s.name, locale, gem_db, dict), div: s.div }) }
+    let sums = Vec.new<Priced>()
+    for p in all {
+        let at = for i in 0u64..sums.len() { if sums[i].name == p.name { break i } } else { sums.len() }
+        if at == sums.len() { sums.push(p.clone()) } else { sums[at].div += p.div }
+    }
+    let out = Vec.new<Priced>()
+    while out.len() < 3u64 {
+        let best = Priced { name: "", div: std.f64.max(COSTLY_DIV, COSTLY_SHARE * prices.total) }
+        for p in sums {
+            if p.div < best.div || (for o in out { if o.name == p.name { break true } } else { false }) { continue }
+            best = p.clone()
+        }
+        if best.name.is_empty() { break }
+        out.push(best)
+    }
+    out
+}
+
+// The stage's own row: which skills come and go, how much gear changes and what it costs.
+// Worn and needed: the guide calls the others optional.
+priv fn used(sr: sebbuild.poe_types.UnifiedStageResult, name: str, gem_db: sebbuild.poe_gems.GemDB) -> bool {
+    if worn(sr.state, name) is .Some(eq) { !is_spare(sr, eq, gem_db) } else { false }
+}
+
+fn news_row(prev: Option<sebbuild.poe_types.UnifiedStageResult>, sr: sebbuild.poe_types.UnifiedStageResult, prices: Option<StagePrices>,
+    locale: sebbuild.poe_types.ExportLocale, gem_db: sebbuild.poe_gems.GemDB, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let zh = locale == .ZhTw
+    let comma = if zh { "、" } else { ", " }
+    let parts = Vec.new<str>()
+    if prev is .Some(old) {
+        let add = [loc_skill_name(eq.name, locale, gem_db, dict) for eq in sr.state.skills if eq.enabled && !used(old, eq.name, gem_db) && used(sr, eq.name, gem_db)]
+        let drop = [loc_skill_name(eq.name, locale, gem_db, dict) for eq in old.state.skills if eq.enabled && worn(sr.state, eq.name) is .None && used(old, eq.name, gem_db)]
+        if !add.is_empty() { parts.push(if zh { "加入${std.text.join(add, comma)}" } else { "Add ${std.text.join(add, comma)}" }) }
+        if !drop.is_empty() { parts.push(if zh { "拿掉${std.text.join(drop, comma)}" } else { "Drop ${std.text.join(drop, comma)}" }) }
+        let fresh = 0u64
+        for n in items_news(old.state, sr.state) { if n == .New || n == .Rolled { fresh += 1u64 } }
+        let jewels = 0u64
+        for jw in sr.state.jewels { if jewel_is_new(old.state, jw) { jewels += 1u64 } }
+        let n = sr.state.items.len()
+        let stones = if jewels == 0u64 { "" } else if zh { "和 ${jewels} 顆珠寶" } else if jewels == 1u64 { " and 1 jewel" } else { " and ${jewels} jewels" }
+        if fresh + jewels > 0u64 { parts.push(if zh { "換 ${fresh} 件裝備$stones" } else { "${fresh} of ${n} items$stones are new" }) }
+    }
+    let stop = if zh { "。" } else { ". " }
+    let out = std.text.join(parts, stop)
+    if prices is .Some(p) {
+        if p.total >= 0.1 {
+            let top = [if zh { "${c.name}（${div_text(c.div)}）" } else { "${c.name} (${div_text(c.div)})" } for c in costly_parts(sr.state, p, locale, gem_db, dict)]
+            let dear = if top.is_empty() { "" } else if zh { "，最貴的是${std.text.join(top, comma)}" } else { ". Dearest: ${std.text.join(top, comma)}" }
+            let cost = if zh { "整套${about_div(p.total, zh)}$dear" } else { "The whole set costs ${about_div(p.total, zh)}$dear" }
+            out = if out.is_empty() { cost } else if zh { "${out}。${cost}" } else { "${out}. ${cost}" }
+        }
+    }
+    out
+}
+
+// "Set III (Greentusk x2)": the weapons of a set, where the sets hold different ones.
+fn set_weapons(st: sebbuild.poe_types.BuildState, set: u64, locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let names = Vec.new<str>()
+    for it in st.items {
+        let at = match it.slot { .Weapon1 | .Offhand1 => 0u64, .Weapon2 | .Offhand2 => 1u64, .Weapon3 | .Offhand3 => 2u64, _ => 9u64 }
+        if at == set { names.push(item_label(it, locale, dict)) }
+    }
+    if names.is_empty() { return "" }
+    let zh = locale == .ZhTw
+    let text = if names.len() == 2u64 && names[0] == names[1] { "${names[0]} x2" } else { std.text.join(names, if zh { "＋" } else { " + " }) }
+    if zh { "（${text}）" } else { " (${text})" }
+}

@@ -23,10 +23,17 @@ struct GuideFacts {
     own_first: Vec<sebbuild.poe_types.LiteralItem> = [],
     // "Mana", "Life" or both when the stage cannot pay for itself without the flames.
     flames_pay: str = "",
+    flames_help: bool = true,
+    // Where the finished build itself runs out, and whether that was looked at.
+    measured: bool = false,
+    dry_mana_boss: bool = false,
+    dry_mana_packs: bool = false,
+    dry_life: bool = false,
+    prices: Option<StagePrices> = .None,
 }
 
 priv fn runs_dry(tl: sebbuild.poe_types.TimelineReport, mana: bool) -> u64 {
-    let dry = if mana { tl.oom_events > 0i32 } else { !tl.life_ok || !tl.self_drain_ok || !tl.es_cost_ok }
+    let dry = if mana { tl.oom_events > 0i32 || !tl.mana_settles } else { !tl.life_ok || !tl.self_drain_ok || !tl.es_cost_ok || !tl.ward_cost_ok }
     if dry { 1u64 } else { 0u64 }
 }
 
@@ -163,6 +170,19 @@ fn measure_guide_facts(
     let trials = stage_trials(world, st)
     let was = scored(world, spec, stage, st, mut trials)
     if was.boss_dps <= 0.0 || was.clear_dps <= 0.0 { return out }
+    out.measured = true
+    out.dry_mana_boss = runs_dry(was.boss_timeline, true) > 0u64
+    out.dry_mana_packs = runs_dry(was.clear_timeline, true) + runs_dry(was.exp_timeline, true) > 0u64
+    out.dry_life = resource_failures(was, false) > 0u64
+    if stage.is_campaign() {
+        // The long replays, which also show a slow loss.
+        let long = was.clone()
+        sebbuild.poe_sim.show_measured_damage(world, spec, stage, st, mut long)
+        for w in long.sustain_warnings {
+            if w.contains("Life does not recover") { out.dry_life = true }
+            if !w.contains(": 0 casts without Mana") || w.contains("falling to empty") { out.dry_mana_packs = true }
+        }
+    }
     for boss in [true, false] {
         let seen = if boss { sr.sim.boss_timeline.manual_seen } else { sr.sim.clear_timeline.manual_seen }
         let weak = 0u64
@@ -176,12 +196,15 @@ fn measure_guide_facts(
         if weak != 0u64 && misses_skills(world, spec, stage, st, weak, was, boss, mut trials) { weak = 0u64 }
         if boss { out.weak_boss = weak } else { out.weak_clear = weak }
     }
-    out.keep = paying_lines(world, spec, stage, st, was, mut trials)
+    // "Without it you run out" is only true of a build that lasts with it.
+    let dry_mana = out.dry_mana_boss || out.dry_mana_packs
+    out.keep = [k.clone() for k in paying_lines(world, spec, stage, st, was, mut trials) if !(if k.mana { dry_mana } else { out.dry_life })]
     let plain = st.clone()
     plain.skills = [eq.clone() for eq in st.skills if eq.name != "Into the Breach"]
     if plain.skills.len() < st.skills.len() {
         let now = scored(world, spec, stage, plain, mut trials)
-        let dry = [if mana { "Mana" } else { "Life" } for mana in [true, false] if resource_failures(now, mana) > resource_failures(was, mana)]
+        let dry = [if mana { "Mana" } else { "Life" } for mana in [true, false] if resource_failures(now, mana) > resource_failures(was, mana) && !(if mana { dry_mana } else { out.dry_life })]
+        out.flames_help = press_loss(was, now, true) >= WEAK_PRESS || press_loss(was, now, false) >= WEAK_PRESS
         out.flames_pay = std.text.join(dry, " and ")
     }
     let .Some(old) = prev else { return out }
@@ -228,6 +251,8 @@ priv fn slot_word(slot: sebbuild.poe_types.ItemSlot, zh: bool) -> str {
         .Body => if zh { "胸甲" } else { "body armour" },
         .Belt => if zh { "腰帶" } else { "belt" },
         .Amulet => if zh { "項鍊" } else { "amulet" },
+        .Charm1 | .Charm2 | .Charm3 => if zh { "護符" } else { "charm" },
+        .LifeFlask1 | .ManaFlask1 => if zh { "藥劑" } else { "flask" },
         _ => if zh { "戒指" } else { "ring" },
     }
 }
@@ -277,4 +302,15 @@ fn own_first_text(
     let list = std.text.join(shown, if zh { "、" } else { ", " })
     if level <= old_level { return if zh { "備齊這些再換：${list}" } else { "Switch once you own: ${list}" } }
     if zh { "升到 ${level} 級並備齊這些再換：${list}" } else { "Switch at level ${level}, once you own: ${list}" }
+}
+
+// What the replays show about the build as it is. No flask is used in them.
+fn dry_caution(facts: GuideFacts, zh: bool) -> str {
+    if facts.dry_mana_boss || facts.dry_mana_packs {
+        let where = if facts.dry_mana_boss && facts.dry_mana_packs { if zh { "連續戰鬥" } else { "Long fights" } }
+            else if facts.dry_mana_boss { if zh { "打王" } else { "Boss fights" } } else { if zh { "連續清怪" } else { "Long runs of packs" } }
+        return if zh { "${where}會耗盡魔力，要喝魔力藥劑" } else { "${where} use up your Mana, so drink your Mana Flask" }
+    }
+    if facts.dry_life { return if zh { "連續攻擊會耗掉生命，生命變低就停手或喝生命藥劑" } else { "Attacking without a pause costs more Life than comes back. Stop or drink your Life Flask when it gets low" } }
+    ""
 }

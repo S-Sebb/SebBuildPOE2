@@ -2071,6 +2071,9 @@ fn parse_single_build_doc(
                             },
                             .None => 0i32,
                         }
+                        let at = pe.opt_str("additional_text")? ?? ""
+                        // The format marks sets I and II only. Passives of set III carry a note.
+                        if ws_val == 0i32 && (at.contains("in weapon set III only") || at.contains("只在套裝 III 配置")) { ws_val = 3i32 }
                         match rid_opt {
                             .Some(rid) => {
                                 passive_ids.push(rid)
@@ -2086,7 +2089,6 @@ fn parse_single_build_doc(
                             },
                             .None => {},
                         }
-                        let at = pe.opt_str("additional_text")? ?? ""
                         if !at.is_empty() { tooltip_blobs.push(at) }
                     },
                     .None => break,

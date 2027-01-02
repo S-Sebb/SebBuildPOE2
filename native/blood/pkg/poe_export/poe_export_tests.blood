@@ -1421,9 +1421,9 @@ test "W15B-02 Astra 4 #2: Time-Lost bare Ruby + Large/Medium radius in zh_TW not
         let (_, raw_large) = sebbuild.poe_export_core.format_build_jewel_note(norm_large, "稀有", .ZhTw, zh_dict)
         let loc_large = localize_zh_tw_tooltip(raw_large, zh_dict)
         assert loc_large.contains("<green>{珠寶：} 時迭紅寶石 (時迭紅寶石)")
-        assert count_exact_line_local(loc_large, "將範圍升級為大") == 1u64
-        assert count_exact_line_local(loc_large, "減少25%範圍內小型天賦效果") == 1u64
-        assert loc_large.contains("範圍內核心天賦額外賦予：破壞護甲值效果提高 12%")
+        assert count_exact_line_local(loc_large, "升級範圍至大") == 1u64
+        assert count_exact_line_local(loc_large, "減少25%範圍內小型天賦的效果") == 1u64
+        assert loc_large.contains("範圍內核心天賦額外賦予：增加12%護甲值破壞")
         for ln in loc_large.lines() {
             if !ln.starts_with("<") {
                 assert !has_ascii_letter(ln)
@@ -1447,8 +1447,8 @@ test "W15B-02 Astra 4 #2: Time-Lost bare Ruby + Large/Medium radius in zh_TW not
         let (_, raw_med) = sebbuild.poe_export_core.format_build_jewel_note(norm_med, "稀有", .ZhTw, zh_dict)
         let loc_med = localize_zh_tw_tooltip(raw_med, zh_dict)
         assert loc_med.contains("<green>{珠寶：} 時迭綠寶石 (時迭綠寶石)")
-        assert count_exact_line_local(loc_med, "將範圍升級為中") == 1u64
-        assert !loc_med.contains("減少25%範圍內小型天賦效果")
+        assert count_exact_line_local(loc_med, "升級範圍至中") == 1u64
+        assert !loc_med.contains("減少25%範圍內小型天賦的效果")
         for ln in loc_med.lines() {
             if !ln.starts_with("<") {
                 assert !has_ascii_letter(ln)
@@ -1471,8 +1471,8 @@ test "W15B-02 Astra 4 #2: Time-Lost bare Ruby + Large/Medium radius in zh_TW not
         let (_, raw_legacy) = sebbuild.poe_export_core.format_build_jewel_note(norm_legacy, "稀有", .ZhTw, zh_dict)
         let loc_legacy = localize_zh_tw_tooltip(raw_legacy, zh_dict)
         assert loc_legacy.contains("<green>{珠寶：} 時迭藍寶石 (時迭藍寶石)")
-        assert count_exact_line_local(loc_legacy, "將範圍升級為大") == 1u64
-        assert count_exact_line_local(loc_legacy, "減少25%範圍內小型天賦效果") == 1u64
+        assert count_exact_line_local(loc_legacy, "升級範圍至大") == 1u64
+        assert count_exact_line_local(loc_legacy, "減少25%範圍內小型天賦的效果") == 1u64
     }
 }
 
@@ -1482,8 +1482,8 @@ test "W15B-02 CI UNLOCALIZED_ZH_TW: Break Armour and all jewel mod lines transla
         let rpaths = sebbuild.poe_types.repo_paths(root)
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
 
-        assert localize_zh_tw_stat_line("Break 12% increased Armour", zh_dict) == "破壞護甲值效果提高 12%"
-        assert localize_zh_tw_tooltip("Break 12% increased Armour", zh_dict) == "破壞護甲值效果提高 12%"
+        assert localize_zh_tw_stat_line("Break 12% increased Armour", zh_dict) == "增加12%護甲值破壞"
+        assert localize_zh_tw_tooltip("Break 12% increased Armour", zh_dict) == "增加12%護甲值破壞"
         // poe2db.tw/tw/One_Hand_Swords and poe2db.tw/tw/Chernobogs_Pillar.
         assert localize_zh_tw_stat_line("113% increased Elemental Damage with Attacks", zh_dict) == "增加113%攻擊元素傷害"
         assert localize_zh_tw_stat_line("Gain 1% of damage as Fire damage per 1% Chance to Block", zh_dict) == "每擁有1%格擋率，獲得等同於1%傷害的火焰傷害"
@@ -2627,7 +2627,7 @@ test "W20B-02: guide roles/WS labels, XML WS swap, jewel PlayerStat eval, zh_TW 
         assert ci_bm_xml.contains("<PlayerStat stat=\"Mana\" value=\"0\" />")
 
         // 4. zh_TW localization gaps: Montante AoE for Attacks, Split Personality starting points, Cultivated
-        assert localize_zh_tw_stat_line("20% increased Area of Effect for Attacks", zh_dict) == "增加20%攻擊範圍效果"
+        assert localize_zh_tw_stat_line("20% increased Area of Effect for Attacks", zh_dict) == "攻擊增加20%範圍效果"
         assert localize_zh_tw_stat_line("15% increased Area of Effect for Attack Skills", zh_dict) == "增加15%攻擊範圍效果"
         assert localize_zh_tw_stat_line("Cultivated", zh_dict) == "培育"
         assert localize_zh_tw_stat_line("Grants Skill: Level 11 Maul", zh_dict) == "賦予技能: 等級 11 爪擊"
@@ -2837,7 +2837,7 @@ test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Cr
         assert localize_zh_tw_stat_line("15% less Maximum Mana", zh_dict).contains("最大魔力")
         assert localize_zh_tw_stat_line("15% less Maximum Life", zh_dict).contains("最大生命")
         assert localize_zh_tw_stat_line("15% less Global Defences", zh_dict).contains("全域防禦")
-        assert localize_zh_tw_stat_line("15% less Armour, Evasion and Energy Shield", zh_dict).contains("護甲值")
+        assert localize_zh_tw_stat_line("15% less Armour, Evasion and Energy Shield", zh_dict).contains("護甲")
         assert localize_zh_tw_stat_line("15% reduced Attack and Cast Speed", zh_dict).contains("攻擊和施法速度")
 
         // 4. Actual equipped maximum elemental resistance cap in uncapped-res guide cautions (Biostatic Ring -> 76%)
@@ -4001,8 +4001,8 @@ test "Set III gear sits in the weapon slot and its skills in their own row" {
             assert found
         }
         let en = state_derived_description(spec, sr, .En, db, zh)
-        assert !en.contains("Greentusk") && !en.contains("Greater Stone Rune") && !en.contains("Bastard Sword")
-        assert en.contains("{Set III:} Engage")
+        assert !en.contains("Greater Stone Rune") && !en.contains("Bastard Sword")
+        assert en.contains("{Set III (Greentusk x2):} Engage")
     }
 }
 
@@ -4339,4 +4339,86 @@ test "Expedition decides about a press only by running out of Mana or Life" {
     now = was.clone()
     now.clear_dps = 95.0
     assert press_loss(was, now, false) >= WEAK_PRESS
+}
+
+// "(10-20)% increased" as the optimizer writes it, with one number.
+fn rolled_line(line: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(line.len())
+    let i = 0u64
+    while i < line.len() {
+        if line.byte(i) == 40u8 && i + 1u64 < line.len() && (line.byte(i + 1u64) >= 48u8 && line.byte(i + 1u64) <= 57u8 || line.byte(i + 1u64) == 45u8) {
+            i += 1u64
+            if line.byte(i) == 45u8 { i += 1u64 }
+            while i < line.len() && (line.byte(i) >= 48u8 && line.byte(i) <= 57u8 || line.byte(i) == 46u8) { out.push_byte(line.byte(i)); i += 1u64 }
+            while i < line.len() && line.byte(i) != 41u8 { i += 1u64 }
+            i += 1u64
+            continue
+        }
+        out.push_byte(line.byte(i))
+        i += 1u64
+    }
+    out.to_str() ?? line.clone()
+}
+
+test "a Chinese player gets every line of every item in Chinese" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let root = find_repo_root()?
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(world.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let lines = Vec.new<str>()
+        for t in world.items.mod_tables { for r in t.rows { for l in r.clean_template.lines() { lines.push("affix|${rolled_line(l)}") } } }
+        for a in world.items.augments { lines.push("rune|${a.name}") }
+        for b in world.items.bases { for l in b.implicit_lines { lines.push("base|${rolled_line(l)}") } }
+        let sp = world.items.special_mods.clone()
+        for list in [sp.desecrated_mods, sp.corrupted_implicits, sp.upgraded_corrupted_implicits, sp.flask_mods, sp.charm_mods, sp.birthed_mods, sp.bloodforged_mods] {
+            for m in list { for l in m.lines { lines.push("special|${rolled_line(l)}") } }
+        }
+        for u in world.uniques.entries { for l in u.explicit_lines { lines.push("unique|${rolled_line(l)}") } }
+        let seen = Set.new<str>()
+        let gaps = Vec.new<str>()
+        // What a unique rolls, as our data describes it; an item in a build holds the rolled line.
+        let roll_notes = ["[", "Random 1 Keystone", "Random 3 Unique Ring", "Grants a random ", "random Greater Affinity"]
+        for raw in lines {
+            if !seen.insert(raw.clone()) { continue }
+            let at = raw.find("|")?
+            let kind = raw[0u64..at].clone()
+            let l = raw[(at + 1u64)..raw.len()].clone()
+            if sebbuild.poe_export_core.is_hidden_datamine_line(l) { continue }
+            if kind == "unique" && (for n in roll_notes { if l.contains(n) { break true } } else { false }) { continue }
+            let zh = if kind == "rune" { dict.loc_rune(l, .ZhTw) } else { localize_zh_tw_tooltip(l, dict) }
+            if english_left(zh) { gaps.push("$raw|$zh") }
+        }
+        assert std.text.join(gaps, "\n") == ""
+    }
+}
+
+test "every jewel modifier the optimizer can roll is written in both languages" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let root = find_repo_root()?
+        let dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(std.path.join(root, "data/poe2db_1.0"), "zh_tw_dictionary_1.0.json"))
+        let bad = Vec.new<str>()
+        let rare = sebbuild.poe_jewels.rare_jewel_keys()
+        let lost = Vec.new<str>()
+        for k in rare { lost.push("small:$k"); lost.push("notable:$k") }
+        let pools: Vec<(sebbuild.poe_types.JewelKind, Vec<str>)> = [
+            (.StandardRare, rare), (.TimeLost, lost), (.HeartOfTheWell, sebbuild.poe_jewels.heart_of_the_well_keys()),
+            (.AgainstTheDarkness, sebbuild.poe_jewels.against_the_darkness_keys()), (.UndyingHate, sebbuild.poe_jewels.undying_hate_keys()),
+        ]
+        for (kind, keys) in pools {
+            for k in keys {
+                let jw = sebbuild.poe_types.JewelRecord { kind: kind, socket_nid: 0i32, name: "Jewel", base_name: "Ruby", mod_keys: [k.clone()], mod_vals: [4.0] }
+                let text = sebbuild.poe_export_core.format_pob2_jewel(jw, "Rare")
+                for u in unknown_jewel_keys(jw, text) { bad.push("unknown $u") }
+                // The first lines name the jewel; the modifiers come after its item level.
+                let named = true
+                for l in text.lines() {
+                    if l.starts_with("Item Level") { named = false; continue }
+                    if named || l.starts_with("Radius: ") || l.starts_with("Limited to") || l.starts_with("Implicits: ") || l == "Corrupted" { continue }
+                    let zh = localize_zh_tw_tooltip(l, dict)
+                    if english_left(zh) { bad.push("$k: $l: $zh") }
+                }
+            }
+        }
+        assert std.text.join(bad, "\n") == ""
+    }
 }

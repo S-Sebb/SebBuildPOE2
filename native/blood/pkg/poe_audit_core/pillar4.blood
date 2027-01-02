@@ -195,6 +195,21 @@ fn is_valid_http_url(u: str) -> bool {
     true
 }
 
+// Two parts of a guide may name skills that are not worn: "New" says which ones to take off,
+// and item names there and after "once you own" can hold a skill's name (Trinity, 三相戒指).
+fn skill_prose(text: str) -> str {
+    let rows = Vec.new<str>()
+    for row in text.lines() {
+        let keep = row.clone()
+        for head in ["{New:}", "{本階段更新：}", "once you own: ", "備齊這些再換："] {
+            let at = try { keep.find(head)? } catch { std.NotFound { .. } => continue }
+            keep = keep[0u64..at].clone()
+        }
+        rows.push(keep)
+    }
+    std.text.join(rows, "\n")
+}
+
 pub fn audit_pillar_4_doc(
     sr: sebbuild.poe_types.UnifiedStageResult,
     doc: Pillar4BuildDoc,
@@ -233,8 +248,9 @@ pub fn audit_pillar_4_doc(
     for sk in st.skills {
         if sk.enabled { equipped_names.push(sk.name.clone()) }
     }
+    let prose = skill_prose(doc.description)
     for stale_sk in doc.known_unequipped_skills {
-        if !str_vec_contains(equipped_names.view_of(), stale_sk) && doc.description.contains(stale_sk) {
+        if !str_vec_contains(equipped_names.view_of(), stale_sk) && prose.contains(stale_sk) {
             push_finding(
                 mut findings,
                 4i32,
@@ -339,7 +355,7 @@ pub fn audit_pillar_4_doc(
     }
     let extra_p = 0i32
     for pid in doc.passive_ids {
-        if !i32_vec_contains(expected_nids.view_of(), pid) {
+        if !i32_vec_contains(expected_nids.view_of(), pid) && !i32_vec_contains(st.ws3_nodes.view_of(), pid) {
             extra_p = extra_p + 1i32
         }
     }

@@ -20,5 +20,6 @@ Package {
         Dep { name: "sebbuild.poe_opt_io" }
         Dep { name: "sebbuild.poe_sim", caps: [.Fs] }
         Dep { name: "sebbuild.poe_validators" }
+        Dep { name: "sebbuild.poe_economy", caps: [.Fs] }
     ]
 }

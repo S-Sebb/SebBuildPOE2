@@ -1,0 +1,78 @@
+// A player must never get a file that silently leaves something out. Lists what a stage
+// holds and the guide or the PoB2 file has no way to show. Any entry stops the export.
+namespace sebbuild.poe_export
+
+// Words a Chinese text may keep: Roman numerals and "x2".
+priv fn plain_word(w: str) -> bool {
+    for i in 0u64..w.len() { let b = w.byte(i); if b != 73u8 && b != 86u8 && b != 88u8 && b != 120u8 { return false } }
+    true
+}
+
+// English words left in a text for Chinese players. Colour marks are not text.
+fn english_left(text: str) -> bool {
+    let depth = 0i32
+    let word = std.bytes.Bytes.with_capacity(16u64)
+    for i in 0u64..(text.len() + 1u64) {
+        let b = if i < text.len() { text.byte(i) } else { 32u8 }
+        if b == 60u8 { depth += 1i32 } else if b == 62u8 { depth -= 1i32 }
+        let letter = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+        if letter && depth == 0i32 { word.push_byte(b); continue }
+        let w = word.to_str() ?? ""
+        if w.len() > 1u64 && !plain_word(w) { return true }
+        word = std.bytes.Bytes.with_capacity(16u64)
+    }
+    false
+}
+
+// Both formats mark passives of sets I and II only, so the ones of set III get a note.
+// Its free mastery matters only if the set has a weapon or passives.
+fn set_three_passives(st: sebbuild.poe_types.BuildState) -> Vec<i32> {
+    let used = for it in st.items { if it.slot == .Weapon3 { break true } } else { own_set_three_passives(st) > 0u64 }
+    if used { st.ws3_nodes.clone() } else { [] }
+}
+
+fn own_set_three_passives(st: sebbuild.poe_types.BuildState) -> u64 {
+    let n = 0u64
+    for nid in st.ws3_nodes { if !is_free_weapon_mastery_node_id(nid) { n += 1u64 } }
+    n
+}
+
+fn set_three_note(st: sebbuild.poe_types.BuildState, nid: i32, zh: bool) -> str {
+    let also = st.ws1_nodes.contains(nid) || st.ws2_nodes.contains(nid)
+    if zh { return if also { "套裝 III 也要配置這個天賦" } else { "只在套裝 III 配置這個天賦" } }
+    if also { "Allocate this passive in weapon set III too" } else { "Allocate this passive in weapon set III only" }
+}
+
+// The formatters write an unknown key as "some_key +4" or "some_key: 4".
+fn unknown_jewel_keys(jw: sebbuild.poe_types.JewelRecord, text: str) -> Vec<str> {
+    let keys = [k.clone() for k in jw.mod_keys]
+    if !jw.corrupt_implicit_key.is_empty() { keys.push(jw.corrupt_implicit_key.clone()) }
+    let out = Vec.new<str>()
+    for k in keys {
+        let bare = k.clone()
+        for head in ["small:", "notable:", "desecrated:"] { if k.starts_with(head) { bare = k[head.len()..k.len()].clone() } }
+        if text.contains("$bare +") || text.contains("$bare -") || text.contains("$bare: ") { out.push(k.clone()) }
+    }
+    out
+}
+
+fn unshown_parts(st: sebbuild.poe_types.BuildState, gem_db: sebbuild.poe_gems.GemDB, item_db: Option<sebbuild.poe_items.ItemDatabase>) -> Vec<str> {
+    let out = Vec.new<str>()
+    if item_db is .Some(db) {
+        for it in st.items {
+            if db.find_base(it.base_name) is .None { out.push("base ${it.base_name}") }
+            for a in it.augments {
+                if resolve_augment_id_for_item_export(db, it, a) is .None { out.push("augment $a in ${it.name}") }
+            }
+        }
+    }
+    for jw in st.jewels {
+        for k in unknown_jewel_keys(jw, sebbuild.poe_export_core.format_pob2_jewel(normalize_timeless_jewel(jw), "Rare")) { out.push("jewel modifier $k") }
+    }
+    for eq in st.skills {
+        if !eq.enabled { continue }
+        if sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) is .None { out.push("skill ${eq.name}") }
+        for s in eq.supports { if sebbuild.poe_gems.get_support_by_name(gem_db, s) is .None { out.push("support $s of ${eq.name}") } }
+    }
+    out
+}
