@@ -633,11 +633,13 @@ pub fn bloodforged_cost_div(db: EconomyDb, base_name: str, item_class: str, mod_
 pub const ROOM_BASE_DIV: f64 = 2.0
 
 pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.LiteralItem, tier: sebbuild.poe_types.StageTier) -> (f64, f64) {
-    if tier == .Campaign || item.rarity == .Normal {
-        return (0.0, 0.0)
-    }
+    if item.rarity == .Normal { return (0.0, 0.0) }
 
     let item_class = item_class_for_item(db, item)
+    // Ordinary rares drop while levelling. A corrupted one with the right implicit does not.
+    if tier == .Campaign {
+        return estimate_corrupted_item_cost_div(db, 0.0, item_class, item.corrupted_implicit_lines.view_of())
+    }
     if is_flask_or_charm_class(item_class) && item.rarity == .Magic {
         let n_fc = item.affixes.len()
         if n_fc == 0u64 {
@@ -841,10 +843,6 @@ pub fn estimate_unique_item_cost_div(
     item: sebbuild.poe_types.LiteralItem,
     tier: sebbuild.poe_types.StageTier,
 ) -> (ItemCost, f64) {
-    if tier == .Campaign {
-        return (ItemCost { div: 0.0, source: .Table }, 0.0)
-    }
-
     let fk = sebbuild.poe_types.norm_key(item.name)
     let is_cultivated_variant = fk.contains("cultivated") || sebbuild.poe_types.norm_key(item.notes).contains("cultivated")
     let is_corrupted_variant = item.corrupted && item.corrupted_implicit_lines.len() > 0u64
@@ -1002,9 +1000,6 @@ fn is_chase_anoint(fk: str) -> bool {
 }
 
 pub fn estimate_anoint_cost_div(db: EconomyDb, notable_name: str, tier: sebbuild.poe_types.StageTier) -> ItemCost {
-    if tier == .Campaign {
-        return ItemCost { div: 0.0, source: .Table }
-    }
     let fk = sebbuild.poe_types.norm_key(notable_name)
     if fk.len() == 0u64 {
         return ItemCost { div: 0.0, source: .Unknown }
@@ -1319,12 +1314,10 @@ pub fn estimate_typed_jewel_cost_div(
     jewel: sebbuild.poe_jewels.Jewel,
     tier: sebbuild.poe_types.StageTier,
 ) -> ItemCost {
-    if tier == .Campaign {
-        return ItemCost { div: 0.0, source: .Table }
-    }
     match jewel {
         .StandardRare(sr) => {
-            if sr.mods.len() == 0u64 && sr.corrupt_implicit.is_none() {
+            // In the acts ordinary rare jewels drop, like ordinary rare gear.
+            if (sr.mods.len() == 0u64 || tier == .Campaign) && sr.corrupt_implicit.is_none() {
                 return ItemCost { div: 0.0, source: .Table }
             }
         },
@@ -1375,17 +1368,13 @@ pub fn estimate_jewel_record_cost_div(
     jewel: sebbuild.poe_types.JewelRecord,
     tier: sebbuild.poe_types.StageTier,
 ) -> ItemCost {
-    if tier == .Campaign {
-        return ItemCost { div: 0.0, source: .Table }
-    }
     match jewel.kind {
         .TimeLost => {
             // FIX W09 Bug #6: TimeLost fallback respects sebbuild.poe_types.StageTier.
             let n_grants = jewel.notables.len() + jewel.mod_keys.len()
             let base: f64 = 1.5 + 1.0 * n_grants.to_f64()
             let tier_mult: f64 = match tier {
-                .Campaign => 0.0,
-                .Early => 0.4,
+                .Campaign | .Early => 0.4,
                 .Mid => 0.7,
                 .Late => 1.0,
                 .Chase => 1.5,
@@ -1511,21 +1500,19 @@ pub fn estimate_build_total_cost_div(
     for item in state.items {
         let slot_name = sebbuild.poe_types.ItemSlot.as_str(item.slot)
         let slot_sock_div: f64 = 0.0
-        if !is_campaign {
-            equipment_raw = equipment_raw + equipment_upgrades(db, item)
-            for aug in item.augments {
-                let ac = estimate_socketable_cost_div(db, aug)
-                if ac.source == .Live { snapshot = snapshot + ac.div }
-                if ac.source == .Unknown {
-                    unknown_count += 1i32
-                    if normalize_augment_name(aug).starts_with("legacy of ") {
-                        violations.push("Missing Aldur's Legacy recipe price for ${aug}")
-                    }
+        equipment_raw = equipment_raw + equipment_upgrades(db, item)
+        for aug in item.augments {
+            let ac = estimate_socketable_cost_div(db, aug)
+            if ac.source == .Live { snapshot = snapshot + ac.div }
+            if ac.source == .Unknown {
+                unknown_count += 1i32
+                if normalize_augment_name(aug).starts_with("legacy of ") {
+                    violations.push("Missing Aldur's Legacy recipe price for ${aug}")
                 }
-                slot_sock_div = slot_sock_div + ac.div
             }
-            socketables_raw = socketables_raw + slot_sock_div
+            slot_sock_div = slot_sock_div + ac.div
         }
+        socketables_raw = socketables_raw + slot_sock_div
 
         if item.slot == .Amulet && anoint_name.len() == 0u64 && item.anoint_name.len() > 0u64 {
             anoint_name = item.anoint_name.clone()
@@ -1570,6 +1557,19 @@ pub fn estimate_build_total_cost_div(
     let gems = 0.0
     let quality = 0.0
     let sockets = 0.0
+    for sk in state.skills {
+        // docs/ASSUMPTIONS.md, G-MECH-26: every second Vaal Orb spoils the gem's sockets, quality
+        // or level. Uncut gems raise the level afterwards, so only the other two are paid twice.
+        if purchased_host(sk) && sk.gem_lv <= 20i32 && sebbuild.poe_types.gem_is_corrupted(sk) {
+            let orb = db.currency_prices.lookup_str("vaal orb") ?? 0.0
+            if orb <= 0.0 { unknown_count = unknown_count + 1i32 }
+            let prisms = (std.num.clamp(sk.quality, 0i32, 20i32) + 4i32) / 5i32
+            gems = gems + 2.0 * orb
+            quality = quality + prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
+            sockets = sockets + host_socket_price(db, sk.supports.len())
+        }
+    }
+    // Ordinary gems, like ordinary rares, drop while levelling.
     if !is_campaign {
         for sk in state.skills {
             if !sk.enabled { continue }
@@ -1581,15 +1581,6 @@ pub fn estimate_build_total_cost_div(
                 let prisms = (std.num.clamp(sk.quality, 0i32, 20i32) + 4i32) / 5i32
                 quality = quality + prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
                 sockets = sockets + host_socket_price(db, sk.supports.len())
-                // docs/ASSUMPTIONS.md, G-MECH-26: every second Vaal Orb spoils the gem's sockets, quality
-                // or level. Uncut gems raise the level afterwards, so only the other two are paid twice.
-                if sk.gem_lv <= 20i32 && sebbuild.poe_types.gem_is_corrupted(sk) {
-                    let orb = db.currency_prices.lookup_str("vaal orb") ?? 0.0
-                    if orb <= 0.0 { unknown_count = unknown_count + 1i32 }
-                    gems = gems + 2.0 * orb
-                    quality = quality + prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
-                    sockets = sockets + host_socket_price(db, sk.supports.len())
-                }
             }
             for sup in sk.supports {
                 let lc = estimate_lineage_support_cost_div(db, sup, tier)
@@ -1610,15 +1601,10 @@ pub fn estimate_build_total_cost_div(
     let lineage_div: f64 = if lineage_raw > 0.0 { round4(lineage_raw) } else { 0.0 }
 
     let jewels_raw: f64 = 0.0
-    if !is_campaign {
-        for j in state.jewels {
-            let jc = estimate_jewel_cost_div(db, j, tier)
-            jewels_raw = jewels_raw + jc.div
-        }
-    }
+    for j in state.jewels { jewels_raw = jewels_raw + estimate_jewel_cost_div(db, j, tier).div }
     let jewels_div: f64 = if jewels_raw > 0.0 { round4(jewels_raw) } else { 0.0 }
 
-    let anoint_div: f64 = if !is_campaign && anoint_name.len() > 0u64 {
+    let anoint_div: f64 = if anoint_name.len() > 0u64 {
         let an = estimate_anoint_cost_div(db, anoint_name, tier)
         if an.source == .Live { snapshot = snapshot + an.div }
         an.div

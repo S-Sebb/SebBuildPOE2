@@ -72,12 +72,7 @@ priv fn estimate_single_jewel_cost(
     ctx: JewelOptContext,
 ) -> f64 {
     let rec = jewel_to_record(jw, ctx.geom)
-    let econ_c = sebbuild.poe_economy.estimate_jewel_cost_div(ctx.econ_db, rec, ctx.stage.tier).div
-    if econ_c > 0.0 {
-        econ_c
-    } else {
-        sebbuild.poe_jewels.estimate_jewel_price_div(jw, ctx.geom)
-    }
+    sebbuild.poe_economy.estimate_jewel_cost_div(ctx.econ_db, rec, ctx.stage.tier).div
 }
 
 priv fn estimate_loadout_jewel_cost(
@@ -127,9 +122,6 @@ priv fn validate_candidate_loadout(
     }
     if !replaced {
         jws.push(cand.clone())
-    }
-    if ctx.stage.tier == .Campaign {
-        return true
     }
     let alloc_arr = collect_all_alloc_raw_sorted_vec(base_state)
     let alloc_mask = ctx.geom.raw_ids_to_mask(alloc_arr.view_of())
@@ -814,13 +806,11 @@ pub fn optimize_jewels(
     let cur_res = eval_fn(clone_build_state(cur_st))
     stats.eval_count = stats.eval_count + 1u64
 
-    // Precompute live node weights once (non-campaign).
+    // Precompute live node weights once.
     let live_weights = match ctx.node_weights {
         .Some(w) => w.clone(),
         .None => {
-            if ctx.stage.is_campaign() {
-                std.Map.new<i32, f64>()
-            } else if ctx.config.is_fast {
+            if ctx.config.is_fast {
                 node_weights_fallback(ctx.csr)
             } else {
                 compute_live_jewel_node_weights(cur_st, ctx.csr, ctx.raw_to_idx, eval_fn, [], ctx.stage.ehp_curve())
@@ -1102,17 +1092,15 @@ pub fn optimize_jewels(
                         .None => {}
                     }
                 }
-                if ctx.stage.tier != .Campaign {
-                    let c_alloc_arr = collect_all_alloc_raw_sorted_vec(cand_j)
-                    let c_alloc_mask = ctx.geom.raw_ids_to_mask(c_alloc_arr.view_of())
-                    let c_disc_mask = ctx.geom.raw_ids_to_mask(cand_j.disconnected_nodes.view_of())
-                    let lv = sebbuild.poe_jewels.validate_jewel_loadout(
-                        all_jws.view_of(), ctx.stage.tier.as_str(), c_alloc_mask, c_disc_mask, 0u64,
-                        ctx.geom, ctx.td_opt, ctx.affinities_opt, cand_j.ascendancy,
-                        eb, false, eb, true, ctx.market_evidence,
-                    )
-                    if !lv.valid { continue }
-                }
+                let c_alloc_arr = collect_all_alloc_raw_sorted_vec(cand_j)
+                let c_alloc_mask = ctx.geom.raw_ids_to_mask(c_alloc_arr.view_of())
+                let c_disc_mask = ctx.geom.raw_ids_to_mask(cand_j.disconnected_nodes.view_of())
+                let lv = sebbuild.poe_jewels.validate_jewel_loadout(
+                    all_jws.view_of(), ctx.stage.tier.as_str(), c_alloc_mask, c_disc_mask, 0u64,
+                    ctx.geom, ctx.td_opt, ctx.affinities_opt, cand_j.ascendancy,
+                    eb, false, eb, true, ctx.market_evidence,
+                )
+                if !lv.valid { continue }
                 let tot_jc = estimate_loadout_jewel_cost(all_jws.view_of(), ctx)
                 if !budget_ok(tot_jc, jewel_cost_cap) { continue }
 

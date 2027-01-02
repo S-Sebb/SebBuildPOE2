@@ -236,12 +236,12 @@ priv fn make_amulet(anoint_nid: i32, anoint_name: str, unique_lines: Vec<str>) -
     }
 }
 
-test "build_time_lost_candidates validates mechanics, effect caps, and campaign skip" { provide { std.sys.SystemFs } {
+test "build_time_lost_candidates validates mechanics and effect caps, also in the acts" { provide { std.sys.SystemFs } {
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let st = make_base_state([26725i32], .None)
 
     let camp = build_time_lost_candidates(st, 26725i32, .Campaign, 0.5, true, std.Map.new<str, f64>(), std.Map.new<i32, f64>(), g, .None, .None)
-    assert camp.len() == 0u64
+    assert camp.len() > 0u64
 
     let late_fast = build_time_lost_candidates(st, 26725i32, .Late, 0.65, false, std.Map.new<str, f64>(), std.Map.new<i32, f64>(), g, .None, .None)
     assert late_fast.len() > 0u64

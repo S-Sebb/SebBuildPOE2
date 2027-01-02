@@ -2296,7 +2296,7 @@ fn run_gear_and_unique_phase(
         if (!cfg.is_fast && round_idx == 0i32) || (sl == .Boots && !sebbuild.poe_opt_repairs.boots_meet_floor(cur_st, stage)) {
             let rares = stage_rare_alternatives(world, spec, stage, anchor, sl, ci_on)
             for rare in rares { entries.push(rare.clone()) }
-            if !cfg.is_fast && round_idx == 0i32 && !stage.is_campaign() {
+            if !cfg.is_fast && round_idx == 0i32 {
                 // Bound the extra simulations to one parent per slot. Prefer
                 // the incumbent to preserve its base, sockets and anoint.
                 let parent = sebbuild.poe_opt_repairs.get_item_clone(anchor.items.view_of(), sl)

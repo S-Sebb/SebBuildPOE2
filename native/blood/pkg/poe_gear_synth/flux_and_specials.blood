@@ -314,18 +314,8 @@ pub fn validate_essence_policy(tier: sebbuild.poe_types.StageTier, tier_class: s
     }
 }
 
-pub fn validate_corruption_policy(
-    tier: sebbuild.poe_types.StageTier,
-    is_flask_or_charm: bool,
-    is_sanctified: bool,
-) -> bool {
-    if is_flask_or_charm || is_sanctified {
-        return false
-    }
-    match tier {
-        .Campaign => false,
-        .Early | .Mid | .Late | .Chase => true,
-    }
+pub fn validate_corruption_policy(is_flask_or_charm: bool, is_sanctified: bool) -> bool {
+    !is_flask_or_charm && !is_sanctified
 }
 
 priv fn build_rare_with_special_affix(
@@ -594,7 +584,7 @@ pub fn synthesize_corrupted_implicit_upgrade(
     if top_k == 0u64 || !item_is_modifiable(item) {
         return out
     }
-    if !validate_corruption_policy(stage.tier, is_flask_or_charm, item.is_sanctified) {
+    if !validate_corruption_policy(is_flask_or_charm, item.is_sanctified) {
         return out
     }
     let eff_cap = item_budget_cap(stage.tier, remaining_budget_div)

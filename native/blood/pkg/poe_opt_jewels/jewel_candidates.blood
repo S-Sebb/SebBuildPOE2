@@ -1314,9 +1314,6 @@ pub fn build_time_lost_candidates(
     affinities_opt: Option<std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>>,
 ) -> Vec<sebbuild.poe_jewels.Jewel> {
     let out = Vec.new<sebbuild.poe_jewels.Jewel>()
-    if tier == .Campaign {
-        return out
-    }
     let alloc = geom.raw_ids_to_mask(collect_all_alloc_raw_sorted_vec(state).view_of())
     let radii: [str; 3] = ["small", "medium", "large"]
     let around: [RadiusWorth; 3] = [
@@ -1963,15 +1960,13 @@ pub fn apply_from_nothing_allocation(
     if !rep.valid {
         return .None
     }
-    if tier != .Campaign {
-        let lv = sebbuild.poe_jewels.validate_jewel_loadout(
-            new_jewels.view_of(), tier.as_str(), alloc_mask, disc_mask, 0u64,
-            geom, td_opt, affinities_opt, tr.ascendancy, eb, false, eb,
-            true, market_evidence,
-        )
-        if !lv.valid {
-            return .None
-        }
+    let lv = sebbuild.poe_jewels.validate_jewel_loadout(
+        new_jewels.view_of(), tier.as_str(), alloc_mask, disc_mask, 0u64,
+        geom, td_opt, affinities_opt, tr.ascendancy, eb, false, eb,
+        true, market_evidence,
+    )
+    if !lv.valid {
+        return .None
     }
     .Some(tr)
 }
@@ -2187,9 +2182,6 @@ pub fn build_unique_jewel_candidates(
 ) -> UniqueJewelCandidateBatch {
     let out_j = Vec.new<sebbuild.poe_jewels.Jewel>()
     let out_p = Vec.new<FromNothingPlan>()
-    if tier == .Campaign {
-        return UniqueJewelCandidateBatch { jewels: out_j, fn_plans: out_p }
-    }
     let has_ci = is_state_has_ci(state)
     let has_bm = is_state_has_blood_magic(state)
     let seen = std.Set.new<str>()

@@ -376,7 +376,7 @@ test "roll_policy gates, clamping, Belts.Lush decimal step, exclusivity, and Uni
     assert validate_essence_policy(.Campaign, "lesser").len() > 0u64
     assert validate_essence_policy(.Early, "lesser").len() == 0u64
     assert validate_essence_policy(.Early, "greater").len() > 0u64
-    assert validate_corruption_policy(.Late, "Charms", true, false, []).len() > 0u64
+    assert validate_corruption_policy("Charms", true, false, []).len() > 0u64
     assert validate_sanctification_policy(.Late, false, true).len() > 0u64
     assert validate_sanctification_policy(.Chase, true, true).len() > 0u64
     assert validate_flask_charm_policy("Charms", [], 10i32).len() > 0u64

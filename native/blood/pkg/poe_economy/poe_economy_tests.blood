@@ -142,6 +142,11 @@ test "rare item pricing early/mid vs late/chase and special surcharges" {
 
     let (camp_tot, camp_spec) = estimate_rare_item_cost_div(db, boots, .Campaign)
     assert camp_tot == 0.0 && camp_spec == 0.0
+    // In the acts only bought things cost something, and a good corruption is bought.
+    let corrupted = boots.clone()
+    corrupted.corrupted = true
+    corrupted.corrupted_implicit_lines = ["10% increased Movement Speed"]
+    assert estimate_rare_item_cost_div(db, corrupted, .Campaign).0 > 0.5
 
     let (early_tot, early_spec) = estimate_rare_item_cost_div(db, boots, .Early)
     let (mid_tot, mid_spec) = estimate_rare_item_cost_div(db, boots, .Mid)
@@ -171,7 +176,7 @@ test "jewel pricing respects tier on TimeLost fallback (W09 Bug #6)" {
     let jc_late = estimate_jewel_cost_div(db, tl, .Late)
     let jc_chase = estimate_jewel_cost_div(db, tl, .Chase)
 
-    assert jc_camp.div == 0.0
+    assert jc_camp.div == jc_early.div
     assert jc_early.source == .Fallback
     assert jc_early.div < jc_mid.div
     assert jc_mid.div < jc_late.div

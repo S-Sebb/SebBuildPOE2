@@ -424,7 +424,7 @@ pub fn run_mmkp_budget_repair_pass(
         if is_flask_or_charm_slot(it.slot) { continue }
         if is_slot_pinned(pinned_mask, it.slot) { continue }
         let sc = slot_cost_in_breakdown(bd, it.slot)
-        if sc <= 0.25 { continue }
+        if sc <= std.f64.min(0.25, 0.05 * cap_div) { continue }
         if is_slot_pinned(exclude_mask, it.slot) && sc <= cap_div + RES_EPS { continue }
         exp_ranked.push((sc, it.slot))
     }

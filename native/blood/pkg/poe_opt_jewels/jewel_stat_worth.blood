@@ -49,15 +49,14 @@ priv const TIMELESS_KEYS: [str; 24] = [
     "inc_life", "inc_evasion", "inc_armour", "spirit_res_eff",
 ]
 
-// Every stat a jewel of this stage can carry, with the largest roll of one modifier.
-priv fn jewel_stat_rolls(campaign: bool) -> std.Map<str, f64> {
+// Every stat a jewel can carry, with the largest roll of one modifier.
+priv fn jewel_stat_rolls() -> std.Map<str, f64> {
     let out = std.Map.new<str, f64>()
     for base in ["Ruby", "Emerald", "Sapphire"] {
         for key in sebbuild.poe_jewels.rare_jewel_keys() {
             if sebbuild.poe_jewels.standard_rare_pool_spec(base, key) is .Some(sp) { note_roll(mut out, key, sp.max_val) }
         }
     }
-    if campaign { return out }
     for key in sebbuild.poe_jewels.heart_of_the_well_keys() {
         let stat = sebbuild.poe_jewels.hotw_output_stat_key(key)
         if sebbuild.poe_jewels.hotw_prefix_spec(key) is .Some(sp) { note_roll(mut out, stat, sp.max_val) }
@@ -85,7 +84,7 @@ pub fn measure_stat_worth(
     let scale = worth_scale(br, stage.ehp_curve())
     let by_id = std.Map.new<i32, f64>()
     let out = std.Map.new<str, f64>()
-    for e in jewel_stat_rolls(stage.is_campaign()).entries() {
+    for e in jewel_stat_rolls().entries() {
         let .Some(sid) = sebbuild.poe_jewels.resolve_jewel_stat_id(e.0) else { continue }
         let worth = match by_id.lookup(sid.to_i32()) {
             .Some(w) => w,

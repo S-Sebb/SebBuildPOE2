@@ -479,8 +479,8 @@ test "special layering applies desecrated then essence then corrupted and filter
     }
     assert saw_combo_corrupted
     // Flask/Charm/Sanctified never corrupted.
-    assert !validate_corruption_policy(.Chase, true, false)
-    assert !validate_corruption_policy(.Chase, false, true)
+    assert !validate_corruption_policy(true, false)
+    assert !validate_corruption_policy(false, true)
 }
 
 // ---------------------------------------------------------------------------

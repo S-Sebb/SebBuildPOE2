@@ -798,7 +798,6 @@ pub fn validate_essence_policy(tier: sebbuild.poe_types.StageTier, essence_tier:
 }
 
 pub fn validate_corruption_policy(
-    tier: sebbuild.poe_types.StageTier,
     item_class: str,
     is_corrupted: bool,
     is_sanctified: bool,
@@ -820,9 +819,6 @@ pub fn validate_corruption_policy(
     }
     if is_uncorruptible_class(item_class) {
         errors.push("Item class '${item_class}' cannot be corrupted")
-    }
-    if tier == .Campaign {
-        errors.push("Corrupted items are disallowed in campaign")
     }
     errors
 }

@@ -33,7 +33,7 @@ priv fn stage_special_upgrades(
     stage: sebbuild.poe_types.StageSpec,
     item: sebbuild.poe_types.LiteralItem,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
-    if stage.is_campaign() || item.rarity != .Rare || item.is_sanctified || item.sacrifice_cost_floor_div > 0.0 { return [] }
+    if item.rarity != .Rare || item.is_sanctified || item.sacrifice_cost_floor_div > 0.0 { return [] }
     if !item.corrupted && !sebbuild.poe_gear_synth.item_is_modifiable(item) { return [] }
     if item.corrupted {
         if item.corrupted_implicit_lines.len() != 1u64 || item.ilvl > stage.ilvl_cap { return [] }

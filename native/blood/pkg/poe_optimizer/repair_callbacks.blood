@@ -985,114 +985,112 @@ pub fn build_flat_cd_body_candidates(
     }
     // Also scan `world.uniques.entries` directly for Body Armours carrying STAT_FLAT_CD_S <= -1.0
     // (e.g. Temporalis Silk Robe, which is absent from the short `legal_uniques_for_stage` list).
-    if !stage.is_campaign() {
-        for ent in world.uniques.entries.view_of() {
-            if ent.item_class != "Body Armours" { continue }
-            if ent.req_lv > stage.char_lv || ent.req_lv > stage.ilvl_cap { continue }
-            if world.catalog.banned_uniques.contains_str(ent.name_en) { continue }
-            if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(ent.base_name) { continue }
-            let mentions_cd = for ln in ent.explicit_lines.view_of() {
-                let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(ln)
-                if sebbuild.poe_opt_tree_rules.str_contains(low, "seconds to cooldown")
-                    || sebbuild.poe_opt_tree_rules.str_contains(low, "second to cooldown")
-                {
-                    break true
-                }
-            } else {
-                false
+    for ent in world.uniques.entries.view_of() {
+        if ent.item_class != "Body Armours" { continue }
+        if ent.req_lv > stage.char_lv || ent.req_lv > stage.ilvl_cap { continue }
+        if world.catalog.banned_uniques.contains_str(ent.name_en) { continue }
+        if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(ent.base_name) { continue }
+        let mentions_cd = for ln in ent.explicit_lines.view_of() {
+            let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(ln)
+            if sebbuild.poe_opt_tree_rules.str_contains(low, "seconds to cooldown")
+                || sebbuild.poe_opt_tree_rules.str_contains(low, "second to cooldown")
+            {
+                break true
             }
-            if !mentions_cd { continue }
-            let .Some(bid) = world.items.find_base(ent.base_name) else { continue }
-            let bdef = world.items.bases[bid.to_u64()]
-            if bdef.req_lv > stage.char_lv { continue }
-            let raw_lines = Vec.with_capacity<str>(ent.explicit_lines.len())
-            for ln in ent.explicit_lines.view_of() {
-                let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
-                raw_lines.push(rl)
+        } else {
+            false
+        }
+        if !mentions_cd { continue }
+        let .Some(bid) = world.items.find_base(ent.base_name) else { continue }
+        let bdef = world.items.bases[bid.to_u64()]
+        if bdef.req_lv > stage.char_lv { continue }
+        let raw_lines = Vec.with_capacity<str>(ent.explicit_lines.len())
+        for ln in ent.explicit_lines.view_of() {
+            let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
+            raw_lines.push(rl)
+        }
+        let raw_imp = Vec.with_capacity<str>(ent.implicit_lines.len())
+        for ln in ent.implicit_lines.view_of() {
+            let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
+            raw_imp.push(rl)
+        }
+        // Extract top legal negative flat CD roll (e.g. `(-2—-1)` -> `-2.0`) if not yet parsed.
+        let min_cd: f64 = 0.0
+        for ln in ent.explicit_lines.view_of() {
+            let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(ln)
+            if !sebbuild.poe_opt_tree_rules.str_contains(low, "seconds to cooldown")
+                && !sebbuild.poe_opt_tree_rules.str_contains(low, "second to cooldown")
+            {
+                continue
             }
-            let raw_imp = Vec.with_capacity<str>(ent.implicit_lines.len())
-            for ln in ent.implicit_lines.view_of() {
-                let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
-                raw_imp.push(rl)
-            }
-            // Extract top legal negative flat CD roll (e.g. `(-2—-1)` -> `-2.0`) if not yet parsed.
-            let min_cd: f64 = 0.0
-            for ln in ent.explicit_lines.view_of() {
-                let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(ln)
-                if !sebbuild.poe_opt_tree_rules.str_contains(low, "seconds to cooldown")
-                    && !sebbuild.poe_opt_tree_rules.str_contains(low, "second to cooldown")
-                {
-                    continue
-                }
-                let idx_c = 0u64
-                while idx_c < low.len() {
-                    if low.byte(idx_c) == 45u8 && idx_c + 1u64 < low.len() && low.byte(idx_c + 1u64) >= 48u8 && low.byte(idx_c + 1u64) <= 57u8 {
-                        idx_c = idx_c + 1u64
-                        let acc: i32 = 0i32
-                        while idx_c < low.len() && low.byte(idx_c) >= 48u8 && low.byte(idx_c) <= 57u8 {
-                            acc = acc * 10i32 + (low.byte(idx_c) - 48u8).to_i32()
-                            idx_c = idx_c + 1u64
-                        }
-                        let v: f64 = 0.0 - acc.to_f64()
-                        if v < min_cd { min_cd = v }
-                    } else {
+            let idx_c = 0u64
+            while idx_c < low.len() {
+                if low.byte(idx_c) == 45u8 && idx_c + 1u64 < low.len() && low.byte(idx_c + 1u64) >= 48u8 && low.byte(idx_c + 1u64) <= 57u8 {
+                    idx_c = idx_c + 1u64
+                    let acc: i32 = 0i32
+                    while idx_c < low.len() && low.byte(idx_c) >= 48u8 && low.byte(idx_c) <= 57u8 {
+                        acc = acc * 10i32 + (low.byte(idx_c) - 48u8).to_i32()
                         idx_c = idx_c + 1u64
                     }
+                    let v: f64 = 0.0 - acc.to_f64()
+                    if v < min_cd { min_cd = v }
+                } else {
+                    idx_c = idx_c + 1u64
                 }
             }
-            if min_cd > -1.0 { continue }
-            let dup = for ex in out.view_of() {
-                if sebbuild.poe_types.norm_key(ex.name) == sebbuild.poe_types.norm_key(ent.name_en) {
-                    break true
+        }
+        if min_cd > -1.0 { continue }
+        let dup = for ex in out.view_of() {
+            if sebbuild.poe_types.norm_key(ex.name) == sebbuild.poe_types.norm_key(ent.name_en) {
+                break true
+            }
+        } else {
+            false
+        }
+        if dup { continue }
+        let built = sebbuild.poe_types.LiteralItem {
+            slot: .Body,
+            name: ent.name_en.clone(),
+            base_name: ent.base_name.clone(),
+            rarity: .Unique,
+            ilvl: stage.ilvl_cap,
+            req_lv: if ent.req_lv > bdef.req_lv { ent.req_lv } else { bdef.req_lv },
+            req_str: bdef.req_str,
+            req_dex: bdef.req_dex,
+            req_int: bdef.req_int,
+            quality: 20i32,
+            unique_lines: raw_lines,
+            implicit_lines_override: raw_imp,
+            cost_div: ent.market_price_div,
+            base_id: bid,
+            unique_id: ent.id.to_i32(),
+        }
+        let it = match finalize_item_preserving_ilvl(world.items, built) {
+            .Some(fi) => fi,
+            .None => built,
+        }
+        let has_cd_stat = false
+        for di in 0u64..it.global_stats.len() {
+            if it.global_stats[di].id == sebbuild.poe_types.STAT_FLAT_CD_S {
+                if min_cd < it.global_stats[di].val {
+                    it.global_stats[di].val = min_cd
                 }
-            } else {
-                false
+                has_cd_stat = true
             }
-            if dup { continue }
-            let built = sebbuild.poe_types.LiteralItem {
-                slot: .Body,
-                name: ent.name_en.clone(),
-                base_name: ent.base_name.clone(),
-                rarity: .Unique,
-                ilvl: stage.ilvl_cap,
-                req_lv: if ent.req_lv > bdef.req_lv { ent.req_lv } else { bdef.req_lv },
-                req_str: bdef.req_str,
-                req_dex: bdef.req_dex,
-                req_int: bdef.req_int,
-                quality: 20i32,
-                unique_lines: raw_lines,
-                implicit_lines_override: raw_imp,
-                cost_div: ent.market_price_div,
-                base_id: bid,
-                unique_id: ent.id.to_i32(),
-            }
-            let it = match finalize_item_preserving_ilvl(world.items, built) {
-                .Some(fi) => fi,
-                .None => built,
-            }
-            let has_cd_stat = false
-            for di in 0u64..it.global_stats.len() {
-                if it.global_stats[di].id == sebbuild.poe_types.STAT_FLAT_CD_S {
-                    if min_cd < it.global_stats[di].val {
-                        it.global_stats[di].val = min_cd
-                    }
-                    has_cd_stat = true
-                }
-            }
-            if !has_cd_stat {
-                it.global_stats.push(sebbuild.poe_types.StatDelta {
-                    id: sebbuild.poe_types.STAT_FLAT_CD_S,
-                    val: min_cd,
-                })
-            }
-            let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, it, stage.tier)
-            let ok_bud = match stage.budget_cap_div {
-                .Some(bc) => cost <= bc + 1e-6,
-                .None => true,
-            }
-            if ok_bud && sebbuild.poe_opt_basins.item_stat_val(it, sebbuild.poe_types.STAT_FLAT_CD_S) <= -1.0 {
-                out.push(it)
-            }
+        }
+        if !has_cd_stat {
+            it.global_stats.push(sebbuild.poe_types.StatDelta {
+                id: sebbuild.poe_types.STAT_FLAT_CD_S,
+                val: min_cd,
+            })
+        }
+        let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, it, stage.tier)
+        let ok_bud = match stage.budget_cap_div {
+            .Some(bc) => cost <= bc + 1e-6,
+            .None => true,
+        }
+        if ok_bud && sebbuild.poe_opt_basins.item_stat_val(it, sebbuild.poe_types.STAT_FLAT_CD_S) <= -1.0 {
+            out.push(it)
         }
     }
     // Also probe synthesized rare Body armours whose own mod table carries STAT_FLAT_CD_S.
