@@ -186,16 +186,6 @@ test "skills quality specs keystones wind dancer and ghost dance cdr fix" {
 
     let cl = persistent_spirit_support_effect("Clarity II")
     assert cl is .Some(_)
-    let wd_stages = wind_dancer_expected_stages(10000.0, 2114.0, 20i32, 1.0)
-    assert wd_stages > 0.0 && wd_stages <= 3.0
-
-    // FIDELITY FIX verification (`Ghost_Dance.txt:15`):
-    // Higher cdr_mult increases Ghost Shroud gain frequency and expected ES regen/s.
-    let gd_base = ghost_dance_es_regen_s(20000.0, 2114.0, 20i32, 5.0, 1.0)
-    let gd_fast = ghost_dance_es_regen_s(20000.0, 2114.0, 20i32, 5.0, 1.5)
-    assert gd_base > 0.0
-    assert gd_fast > gd_base
-    assert approx_eq(gd_fast / gd_base, 1.5, 1e-6)
 }
 
 test "scoring fun_comfort and ehp_gate" {

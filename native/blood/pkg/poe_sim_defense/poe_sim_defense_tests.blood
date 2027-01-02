@@ -440,7 +440,7 @@ test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
     let base_ehp: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, false, base_ex)
 
     // Wind Dancer increases evasion => higher Layer B EHP
-    let wd_ex = DefenseExtras { bare_pob: false, wind_dancer_ev_mult: 1.50 }
+    let wd_ex = DefenseExtras { bare_pob: false, wind_dancer_lv: 20i32 }
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, wd_ex) > base_ehp
 
     // Defiance Banner boosts armour & evasion

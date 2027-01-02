@@ -1,10 +1,5 @@
-// Skill quality specs (all 18), keystone exclusions, persistent Spirit supports,
-// Wind Dancer Markov steady state, and Ghost Dance ES regen.
+// Skill quality specs (all 18), keystone exclusions, persistent Spirit supports.
 // Pure-Blood PoE2 1.0 skill quality specs, keystone exclusions, and persistent buff formulas.
-//
-// FIDELITY FIX: `ghost_dance_es_regen_s` accepts `cdr_mult: f64` per Priority-1
-// `data/poe2db_1.0/Ghost_Dance.txt:15` ("Modifiers to Cooldown Recovery Rate also apply
-// to Ghost Shroud gain frequency").
 namespace sebbuild.poe_mechanics
 
 // ===========================================================================
@@ -439,7 +434,7 @@ pub fn get_skill_quality_effects(
 }
 
 // ===========================================================================
-// 14. Persistent Spirit Supports, Wind Dancer & Ghost Dance
+// 14. Persistent Spirit Supports
 // ===========================================================================
 
 @derive(Copy, Eq)
@@ -466,76 +461,4 @@ pub fn persistent_spirit_support_effect(name: str) -> Option<PersistentSpiritSup
         "Precision II" => .Some(PersistentSpiritSupportEffect { spirit: 20.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 50.0 }),
         _ => .None,
     }
-}
-
-pub fn wind_dancer_stage_interval_s(gem_lv: i32) -> f64 {
-    let lv = if gem_lv < 4i32 { 4i32 } else if gem_lv > 20i32 { 20i32 } else { gem_lv }
-    sebbuild.poe_types.lua_round_dec(1.52 - 0.02 * lv.to_f64(), 4i32)
-}
-
-pub fn wind_dancer_expected_stages(
-    base_evasion: f64,
-    monster_accuracy: f64,
-    gem_lv: i32,
-    incoming_attack_rate_s: f64,
-) -> f64 {
-    if incoming_attack_rate_s <= 0.0 {
-        return 3.0
-    }
-    let iv = wind_dancer_stage_interval_s(gem_lv)
-    let g: f64 = 1.0 / (if iv > 0.5 { iv } else { 0.5 })
-    let h = [0.0f64; 4]
-    for k in 0u64..4u64 {
-        let ev_k: f64 = (if base_evasion > 0.0 { base_evasion } else { 0.0 }) * (1.0 + 0.10 * k.to_f64())
-        let p_ev: f64 = if ev_k > 0.0 {
-            let raw_pe = player_evade_chance(ev_k, monster_accuracy)
-            if raw_pe > 0.95 { 0.95 } else { raw_pe }
-        } else {
-            0.0
-        }
-        h[k] = incoming_attack_rate_s * (1.0 - p_ev)
-    }
-    let pi0: f64 = 1.0
-    let pi1: f64 = pi0 * g / (g + h[1])
-    let pi2: f64 = pi1 * g / (g + h[2])
-    let h3_safe: f64 = if h[3] > 1e-6 { h[3] } else { 1e-6 }
-    let pi3: f64 = pi2 * g / h3_safe
-    (pi1 + 2.0 * pi2 + 3.0 * pi3) / (pi0 + pi1 + pi2 + pi3)
-}
-
-pub fn wind_dancer_expected_evasion_mult(
-    base_evasion: f64,
-    monster_accuracy: f64,
-    gem_lv: i32,
-    incoming_attack_rate_s: f64,
-) -> f64 {
-    1.0 + 0.10 * wind_dancer_expected_stages(base_evasion, monster_accuracy, gem_lv, incoming_attack_rate_s)
-}
-
-pub fn ghost_dance_shroud_interval_s(gem_lv: i32) -> f64 {
-    let lv = if gem_lv < 4i32 { 4i32 } else if gem_lv > 20i32 { 20i32 } else { gem_lv }
-    sebbuild.poe_types.lua_round_dec(12.1 - 0.1 * lv.to_f64(), 4i32)
-}
-
-// FIDELITY FIX (`data/poe2db_1.0/Ghost_Dance.txt:15`):
-// "Modifiers to Cooldown Recovery Rate also apply to Ghost Shroud gain frequency."
-pub fn ghost_dance_es_regen_s(
-    evasion: f64,
-    monster_accuracy: f64,
-    gem_lv: i32,
-    incoming_attack_rate_s: f64,
-    cdr_mult: f64,
-) -> f64 {
-    let ev: f64 = if evasion > 0.0 { evasion } else { 0.0 }
-    if ev <= 0.0 || incoming_attack_rate_s <= 0.0 || cdr_mult <= 0.0 {
-        return 0.0
-    }
-    let raw_pe = player_evade_chance(ev, monster_accuracy)
-    let p_ev: f64 = if raw_pe > 0.95 { 0.95 } else { raw_pe }
-    let r_hit: f64 = incoming_attack_rate_s * (1.0 - p_ev)
-    let iv = ghost_dance_shroud_interval_s(gem_lv)
-    let r_gain: f64 = cdr_mult / (if iv > 1.0 { iv } else { 1.0 })
-    let r_consume: f64 = if r_hit < r_gain { r_hit } else { r_gain }
-    let recent_uptime: f64 = if 4.0 * r_consume < 1.0 { 4.0 * r_consume } else { 1.0 }
-    0.02 * ev * recent_uptime
 }

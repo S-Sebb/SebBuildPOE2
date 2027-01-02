@@ -408,13 +408,13 @@ priv fn pob_armour_reduction(armour: f64, hit: f64, cap: f64, combat: bool) -> f
 /// Pure-Blood implementation of the two-layer PoB2 TotalEHP estimator.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
-    estimate_pob2_total_ehp_with_avoidance(inp, [0.0; 5], false, AilmentsOnYou {})
+    estimate_pob2_total_ehp_with_avoidance(inp, [0.0; 5], false, AilmentsOnYou {}, BurstGains {})
 }
 
 // Keep the C input layout stable. Damage type order matches the conversion matrix.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp_with_avoidance(
-    inp: Pob2EhpInputC, avoid_pct: [f64; 5], intimidated: bool, ailments: AilmentsOnYou,
+    inp: Pob2EhpInputC, avoid_pct: [f64; 5], intimidated: bool, ailments: AilmentsOnYou, gains: BurstGains,
 ) -> f64 {
     let is_camp = inp.is_campaign != 0i32
     let inc_cm = inp.include_combat_mods != 0i32
@@ -659,16 +659,27 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             if losses[k] <= ng_cap { burst.guard_takes += losses[k] } else { burst.guard_passes += losses[k] }
         }
     }
-    let hits_to_die = if !inc_cm { burst.hits(0.0, 0.0) } else {
-        burst.hits_with_ailments(ailments, StandardAttack {
-            phys: in_by_type[0u64], fire: in_by_type[1u64], chaos: in_by_type[4u64],
-            phys_taken: std.f64.max(0.0, 1.0 - flat_pdr) * phys_ti_m * eff_vuln_m,
-            // Penetration is a matter of hits only.
-            fire_taken: ehp_ele_res_mult(inp.net_fire_res_pct, 0.0) * ele_ti_m,
-            chaos_taken: ch_m * chaos_ti_m,
-            lands: (1.0 - ev_c) * (1.0 - (if bdt_frac > 0.0 { 0.0 } else { block_c })),
-        }, ev_c)
+    let rates = GainRates {}
+    if gains.any() {
+        // With part of the damage taken from Mana, Life that comes back counts for more, and Mana
+        // only when it is the pool that runs out.
+        let plain = if inc_cm { inp.mom_effective_life } else { compute_mom_pool_pure(ci_life, inp.max_mana, inp.uncond_mom_frac) }
+        let mana_short = inp.uncond_mom_frac > 0.0 && plain >= ci_life + inp.max_mana - 1.0
+        rates.life_per_hit = block_c * ((if is_ci { 0.0 } else { gains.life_per_block * (if mana_short { 1.0 } else { plain / std.f64.max(1.0, ci_life) }) })
+            + (if mana_short { gains.mana_per_block } else { 0.0 })
+            + (if inp.runic_ward_max > 0.0 { gains.ward_per_block } else { 0.0 }))
+        rates.es_per_hit = block_c * gains.es_per_block
+        rates.es_per_s = gains.es_per_s + (if gains.es_per_s_blocked > 0.0 { gains.es_per_s_blocked * blocked_recently(block_c, ev_c) } else { 0.0 })
     }
+    // The floor leaves damage over time out, like PoB2.
+    let hits_to_die = burst.hits_in_fight(if inc_cm { ailments } else { AilmentsOnYou {} }, rates, StandardAttack {
+        phys: in_by_type[0u64], fire: in_by_type[1u64], chaos: in_by_type[4u64],
+        phys_taken: std.f64.max(0.0, 1.0 - flat_pdr) * phys_ti_m * eff_vuln_m,
+        // Penetration is a matter of hits only.
+        fire_taken: ehp_ele_res_mult(inp.net_fire_res_pct, 0.0) * ele_ti_m,
+        chaos_taken: ch_m * chaos_ti_m,
+        lands: (1.0 - ev_c) * (1.0 - (if bdt_frac > 0.0 { 0.0 } else { block_c })),
+    }, ev_c)
     let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c)
     if inp.lead_the_crusade_boss != 0i32 {
         ehp * (1.0 / 0.85)

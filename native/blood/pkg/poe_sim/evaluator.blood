@@ -4555,6 +4555,7 @@ pub struct TimelineRunFlags {
     pub has_blood_stance: bool = false,
     pub has_sand_stance: bool = false,
     pub gd_gem_lv: i32 = 20i32,
+    pub wd_gem_lv: i32 = 20i32,
     pub gd_cdr_rate: f64 = 1.0,
     pub shroud_has_conceal: bool = false,
     pub shroud_cd_s: f64 = 9.0,
@@ -5359,6 +5360,7 @@ priv fn scan_timeline_run_flags_for_ws(
             if !rf.gemling_alt_quality { rf.charge_reg_interval_s = 10.0 + 0.12 * eff_q }
         } else if sn == "wind dancer" {
             rf.has_wind_dancer = true
+            rf.wd_gem_lv = eff_lv
         } else if sn == "ghost dance" {
             rf.has_ghost_dance = true
             rf.gd_gem_lv = eff_lv
@@ -5742,6 +5744,11 @@ priv fn scan_timeline_run_flags(
         rf1.charge_reg_interval_s = rf2.charge_reg_interval_s
     }
     rf1.has_charge_reg = rf1.has_charge_reg || rf2.has_charge_reg
+    if !rf1.has_wind_dancer { rf1.wd_gem_lv = rf2.wd_gem_lv }
+    if !rf1.has_ghost_dance {
+        rf1.gd_gem_lv = rf2.gd_gem_lv
+        rf1.gd_cdr_rate = rf2.gd_cdr_rate
+    }
     rf1.has_wind_dancer = rf1.has_wind_dancer || rf2.has_wind_dancer
     rf1.has_ghost_dance = rf1.has_ghost_dance || rf2.has_ghost_dance
     rf1.has_berserk = rf1.has_berserk || rf2.has_berserk
@@ -9613,34 +9620,21 @@ priv fn build_defense_extras_for_ws(
     ex.cannot_block = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_CANNOT_BLOCK_FLAG) > 0.0
     ex.lucky_block = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LUCKY_BLOCK_FLAG) > 0.0
     ex.block_dmg_taken_pct = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_BLOCK_DMG_TAKEN_PCT)
+    if rf.has_wind_dancer { ex.wind_dancer_lv = rf.wd_gem_lv }
+    if rf.has_ghost_dance {
+        ex.ghost_dance_lv = rf.gd_gem_lv
+        ex.ghost_dance_cooldown_rate = rf.gd_cdr_rate
+        // The Evasion a hit meets, without Shimmering (53941).
+        let on_hit = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_EV_ON_HIT)
+        ex.ghost_dance_evasion = if on_hit > 0.0 || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_HAS_EV_ON_HIT) > 0.0 { on_hit } else { ws_stats.evasion }
+    }
     // Layer B combat defense buffs (strictly excluded from Layer A `bare_pob=true`)
     if !bare_pob {
         ex.has_defiance_banner = rf.has_defiance_banner
         ex.has_dread_banner = rf.has_dread_banner
         ex.has_charge_regulation_endurance = rf.has_charge_reg
-        if rf.has_wind_dancer {
-            // `Wind_Dancer.txt:20-25`: 10% more Evasion per stage (max 3 stages);
-            // use conservative 1.5 average stages instead of permanent max stacks.
-            ex.wind_dancer_ev_mult = 1.0 + 0.10 * 1.5
-        }
         if rf.has_barkskin && ws_stats.max_es > 0.0 && ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) > 0.0 {
             ex.barkskin_es_lost_frac = 0.50
-        }
-        let gd_ev: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_EV_ON_HIT)
-        let eff_gd_ev: f64 = if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_HAS_EV_ON_HIT) > 0.0 {
-            gd_ev
-        } else if gd_ev > 0.0 {
-            gd_ev
-        } else {
-            ws_stats.evasion
-        }
-        if rf.has_ghost_dance && eff_gd_ev > 0.0 && ws_stats.max_es > 0.0 {
-            // `Ghost_Dance.txt:13-24,187-191`: 2% of Evasion (on-hit, excluding Shimmering 53941)
-            // as ES/s if a Ghost Shroud was lost Recently (4s); interval 11.7-10.1s (Lv 4-20) scaled by CDR.
-            let base_int_s: f64 = interp_skill_val(rf.gd_gem_lv, 4i32, 20i32, 11.7, 10.1)
-            let eff_int_s: f64 = std.f64.max(1.0, base_int_s / std.f64.max(0.25, rf.gd_cdr_rate))
-            let shroud_recent_uptime: f64 = std.f64.min(1.0, 4.0 / eff_int_s)
-            ex.ghost_dance_es_regen_s = 0.02 * eff_gd_ev * shroud_recent_uptime
         }
     }
     let nt_active_def: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
@@ -13549,13 +13543,13 @@ priv fn evaluate_ordered_windows(
     // No time spent in this set means no shroud losses or staged buffs.
     // Keep the static defences and equipment requirements of both sets.
     if (played & 1u8) == 0u8 {
-        ex1_cbt.ghost_dance_es_regen_s = 0.0
-        ex1_cbt.wind_dancer_ev_mult = 1.0
+        ex1_cbt.ghost_dance_lv = 0i32
+        ex1_cbt.wind_dancer_lv = 0i32
         ex1_cbt.has_charge_regulation_endurance = false
     }
     if (played & 2u8) == 0u8 {
-        ex2_cbt.ghost_dance_es_regen_s = 0.0
-        ex2_cbt.wind_dancer_ev_mult = 1.0
+        ex2_cbt.ghost_dance_lv = 0i32
+        ex2_cbt.wind_dancer_lv = 0i32
         ex2_cbt.has_charge_regulation_endurance = false
     }
     ex1_bare.pob_primary_hit = pob_hit_ws1
@@ -13803,8 +13797,8 @@ priv fn evaluate_ordered_windows(
     obj_ex.pob_ehp_ws2 = ehp_ws2
     obj_ex.cbt_ehp_ws1 = cbt_ehp_ws1
     obj_ex.cbt_ehp_ws2 = cbt_ehp_ws2
-    obj_ex.es_rec_ws1 = ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S) + ex1_cbt.ghost_dance_es_regen_s
-    obj_ex.es_rec_ws2 = ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S) + ex2_cbt.ghost_dance_es_regen_s
+    obj_ex.es_rec_ws1 = ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S)
+    obj_ex.es_rec_ws2 = ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S)
     obj_ex.max_es_ws1 = ws1_stats.max_es
     obj_ex.max_es_ws2 = ws2_stats.max_es
     obj_ex.max_life_ws1 = ws1_stats.max_life

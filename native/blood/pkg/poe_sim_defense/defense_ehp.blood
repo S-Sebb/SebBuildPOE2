@@ -117,8 +117,11 @@ pub struct DefenseExtras {
     pub on_full_life: bool = false,
     pub on_low_life: bool = false,
     pub timeline_ev_mult: f64 = 1.0,
-    pub wind_dancer_ev_mult: f64 = 1.0,
-    pub ghost_dance_es_regen_s: f64 = 0.0,
+    // Gem levels, 0 without the skill in this weapon set.
+    pub wind_dancer_lv: i32 = 0i32,
+    pub ghost_dance_lv: i32 = 0i32,
+    pub ghost_dance_cooldown_rate: f64 = 1.0,
+    pub ghost_dance_evasion: f64 = 0.0,
     pub has_defiance_banner: bool = false,
     pub defiance_banner_uptime: f64 = -1.0,
     pub has_dread_banner: bool = false,
@@ -1441,6 +1444,24 @@ pub fn ailments_on_you(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
     }
 }
 
+// Average stages of Wind Dancer while the standard enemy attacks, 0 without the skill.
+pub fn wind_dancer_stages_for(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, evasion: f64, accuracy: f64, cap: f64) -> f64 {
+    if ex.wind_dancer_lv <= 0i32 || ex.cannot_evade || evasion <= 0.0 { return 0.0 }
+    sebbuild.combat_sim.wind_dancer_stages(evasion, accuracy, ex.unlucky_evade, cap, ex.wind_dancer_lv)
+}
+
+// What the standard enemy's attacks give back. ASSUMPTIONS.md G-MECH-19.
+fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, wind_dancer: f64, evade: f64) -> sebbuild.combat_sim.BurstGains {
+    let s = ws_stats.stats
+    sebbuild.combat_sim.BurstGains {
+        life_per_block: s.get(sebbuild.poe_types.STAT_LIFE_ON_BLOCK) + ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_PCT_ON_BLOCK) / 100.0,
+        mana_per_block: s.get(sebbuild.poe_types.STAT_MANA_ON_BLOCK),
+        es_per_block: s.get(sebbuild.poe_types.STAT_ES_ON_BLOCK),
+        es_per_s_blocked: s.get(sebbuild.poe_types.STAT_EX_AEGIS_ES_REGEN_ON_BLOCK_S),
+        es_per_s: if ex.ghost_dance_lv > 0i32 { sebbuild.combat_sim.ghost_dance_es_per_s(ex.ghost_dance_evasion * wind_dancer, evade, ex.ghost_dance_lv, ex.ghost_dance_cooldown_rate) } else { 0.0 },
+    }
+}
+
 priv fn estimate_pob2_total_ehp_core(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     enemy_lv: i32,
@@ -1486,17 +1507,18 @@ priv fn estimate_pob2_total_ehp_core(
 
     let base_ev: f64 = std.f64.max(0.0, evasion_ov) * (if include_combat_mods { ex.self_blinded_ev_mult } else { 1.0 })
     // `resolve_stats.blood` already applies the single 25% less Evasion penalty for Protect me from Harm (node 65173).
-    let eff_ev: f64 = base_ev
-    let eff_armour: f64 = std.f64.max(0.0, armour_ov)
-    let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let enemy_acc: f64 = if ex.enemy_accuracy_override > 0.0 {
         ex.enemy_accuracy_override
     } else {
         approx_monster_accuracy(enemy_lv, boss)
     }
-    let evade_c_raw: f64 = if ex.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc) }
     let ev_cap_pct: f64 = if ex.max_evade_chance_cap_pct > 0.0 { ex.max_evade_chance_cap_pct } else { 95.0 }
     let ev_cap: f64 = std.f64.clamp(ev_cap_pct / 100.0, 0.0, 0.95)
+    let wind_dancer: f64 = 1.0 + 0.10 * wind_dancer_stages_for(ws_stats, ex, base_ev, enemy_acc, ev_cap)
+    let eff_ev: f64 = base_ev * wind_dancer
+    let eff_armour: f64 = std.f64.max(0.0, armour_ov)
+    let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
+    let evade_c_raw: f64 = if ex.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc) }
     let evade_c: f64 = apply_unlucky_evade(evade_c_raw, ex.unlucky_evade, ev_cap)
     let defl_rating = resolved_deflection_rating(ws_stats, ex, eff_ev, eff_armour)
     let defl_c_raw: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
@@ -1626,7 +1648,8 @@ priv fn estimate_pob2_total_ehp_core(
     let intimidated = if include_combat_mods { ex.presence_intimidate } else {
         ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
     }
-    let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, intimidated, ailments_on_you(ws_stats, ex))
+    let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, intimidated, ailments_on_you(ws_stats, ex),
+        gains_in_burst(ws_stats, ex, wind_dancer, evade_c))
     if include_combat_mods {
         if ex.enemy_crit_dmg_more_pct > 0.0 {
             ehp = ehp / (1.0 + 0.06 * 0.30 * (ex.enemy_crit_dmg_more_pct / 100.0))
@@ -1681,15 +1704,7 @@ pub fn estimate_combat_ehp_for_ws_full(
 ) -> f64 {
     let is_boss_ws: bool = ex.is_boss_ws || boss
     let ar_mult: f64 = 1.0
-    let wd_stat: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_WIND_DANCER_MULT)
-    let wd_mult: f64 = if ex.wind_dancer_ev_mult != 1.0 {
-        ex.wind_dancer_ev_mult
-    } else if wd_stat > 0.0 {
-        wd_stat
-    } else {
-        1.0
-    }
-    let ev_mult: f64 = std.f64.max(0.25, ex.timeline_ev_mult) * std.f64.max(0.25, wd_mult)
+    let ev_mult: f64 = std.f64.max(0.25, ex.timeline_ev_mult)
     let es_mult: f64 = 1.0
     let add_ar: f64 = 0.0
     let add_max_res: f64 = 0.0

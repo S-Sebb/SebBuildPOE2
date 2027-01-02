@@ -1,0 +1,72 @@
+// What comes back to the character while the hits of a burst arrive. ASSUMPTIONS.md G-MECH-19.
+//
+// Averages of a long fight against the standard enemy, never the best moment of a buff.
+namespace sebbuild.combat_sim
+
+const RECENTLY_S: f64 = 4.0
+
+@derive(Copy)
+pub struct BurstGains {
+    // For one Block. PoB2 0.28 CalcDefence.lua:3347-3351 weighs them with the Block chance.
+    pub life_per_block: f64 = 0.0,
+    pub mana_per_block: f64 = 0.0,
+    pub es_per_block: f64 = 0.0,
+    pub ward_per_block: f64 = 0.0,
+    // Energy Shield per second during the 4 seconds after a Block.
+    pub es_per_s_blocked: f64 = 0.0,
+    // Energy Shield per second averaged over the fight (Ghost Dance).
+    pub es_per_s: f64 = 0.0,
+}
+
+pub fn BurstGains.any(g: BurstGains) -> bool {
+    g.life_per_block > 0.0 || g.mana_per_block > 0.0 || g.es_per_block > 0.0 || g.ward_per_block > 0.0
+        || g.es_per_s_blocked > 0.0 || g.es_per_s > 0.0
+}
+
+// The same gains for one attack that lands, and per second.
+@derive(Copy)
+pub struct GainRates {
+    pub life_per_hit: f64 = 0.0,
+    pub es_per_hit: f64 = 0.0,
+    pub es_per_s: f64 = 0.0,
+}
+
+// Share of attacks the character evades. `unlucky` is Glancing Blows, `cap` a limit such as 50%.
+@budget(max_heap_allocs: 0)
+pub fn evade_share(evasion: f64, accuracy: f64, unlucky: bool, cap: f64) -> f64 {
+    let e = std.f64.min(cap, player_evade_chance(std.f64.max(0.0, evasion), accuracy))
+    if unlucky { e * e } else { e }
+}
+
+// Wind_Dancer.txt:20-25: one stage of 10% more Evasion every 1.44 to 1.12 s, at most 3, and every
+// hit takes them all. The average over the attacks of the standard enemy, each of which meets the
+// Evasion of the stage it finds.
+@budget(max_heap_allocs: 0)
+pub fn wind_dancer_stages(evasion: f64, accuracy: f64, unlucky: bool, cap: f64, gem_lv: i32) -> f64 {
+    let gain = 1.0 / std.f64.max(0.5, 1.52 - 0.02 * std.num.clamp(gem_lv, 1i32, 30i32).to_f64())
+    let share = 1.0
+    let total = 1.0
+    let stages = 0.0
+    for k in 1u64..4u64 {
+        let hit = (1.0 - evade_share(evasion * (1.0 + 0.1 * k.to_f64()), accuracy, unlucky, cap)) / ENEMY_ATTACK_S
+        share = share * gain / std.f64.max(1e-6, if k < 3u64 { gain + hit } else { hit })
+        total = total + share
+        stages = stages + share * k.to_f64()
+    }
+    stages / total
+}
+
+// Ghost_Dance.txt:13-24: a Ghost Shroud every 11.7 to 10.1 s, lost to a hit, and 2% of Evasion as
+// Energy Shield per second for the 4 s after that loss.
+@budget(max_heap_allocs: 0)
+pub fn ghost_dance_es_per_s(evasion: f64, evade: f64, gem_lv: i32, cooldown_rate: f64) -> f64 {
+    let every = std.f64.max(1.0, (12.1 - 0.1 * std.num.clamp(gem_lv, 1i32, 40i32).to_f64()) / std.f64.max(0.25, cooldown_rate))
+    let lost_per_s = std.f64.min(1.0 / every, (1.0 - evade) / ENEMY_ATTACK_S)
+    0.02 * std.f64.max(0.0, evasion) * std.f64.min(1.0, RECENTLY_S * lost_per_s)
+}
+
+// Share of the time within 4 s of a Block.
+@budget(max_heap_allocs: 0)
+fn blocked_recently(block: f64, evade: f64) -> f64 {
+    1.0 - std.f64.exp(RECENTLY_S / ENEMY_ATTACK_S * std.f64.ln(std.f64.max(1e-12, 1.0 - std.f64.clamp(block * (1.0 - evade), 0.0, 1.0))))
+}
