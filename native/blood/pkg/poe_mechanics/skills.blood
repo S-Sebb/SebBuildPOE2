@@ -462,3 +462,15 @@ pub fn persistent_spirit_support_effect(name: str) -> Option<PersistentSpiritSup
         _ => .None,
     }
 }
+
+/// An equipped skill that gives back Life or Energy Shield all the time, itself or through a
+/// link (Ghost_Dance.txt:15-19, Time_of_Need.txt:67-85, Vitality_I.txt:82). It matters between
+/// hits, which a fight without lost Life does not show.
+pub fn recovers_steadily(eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    match sebbuild.poe_types.norm_key(eq.name) {
+        "ghost dance" | "time of need" => { return true },
+        _ => {},
+    }
+    for sup in eq.supports { if persistent_spirit_support_effect(sup) is .Some(e) { if e.life_regen_pct_s > 0.0 { return true } } }
+    false
+}

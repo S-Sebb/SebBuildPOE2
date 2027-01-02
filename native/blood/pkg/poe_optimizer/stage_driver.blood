@@ -12043,11 +12043,7 @@ fn trim_redundant_secondary_skills(
         let .Some(sid) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { continue }
         let sk = world.gems.skills[sid.to_u64()]
         if sk.is_triggered || sk.is_travel || eq.role == "travel" || sk.is_meta { continue }
-        // Ghost_Dance.txt:15-19, Time_of_Need.txt:67-85, Vitality_I.txt:82.
-        // Defensive recovery can matter between hits even when the simulated
-        // player never loses life. Preserve those independent recovery paths.
-        if eq.name == "Ghost Dance" || eq.name == "Time of Need"
-            || eq.supports.contains("Vitality I") || eq.supports.contains("Vitality II") { continue }
+        if sebbuild.poe_mechanics.recovers_steadily(eq) { continue }
         let dependent = for other in st.skills.view_of() {
             if other.enabled && other.triggered_by == eq.name { break true }
         } else { false }

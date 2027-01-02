@@ -219,7 +219,7 @@ priv fn rotation_bar(
 priv fn has_other_charge_source(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> bool {
     for eq in st.skills.view_of() {
         if eq.enabled && !sebbuild.poe_gems.opens_with_charges(world.gems, eq.name)
-            && sebbuild.poe_opt_jewels.is_frenzy_generator_skill_name(eq.name) { return true }
+            && sebbuild.poe_mechanics.gives_frenzy(eq.name) { return true }
     }
     false
 }
@@ -268,7 +268,7 @@ priv fn rotation_mapping_packages(
         if eq.name == root.primary_clear_skill { index = core.skills.len() }
         if eq.name == root.primary_clear_skill || eq.name == root.primary_boss_skill || eq.granted_by_asc
             || eq.granted_by_item
-            || eq.name == "Ghost Dance" || eq.name == "Time of Need" || eq.supports.contains("Vitality I") || eq.supports.contains("Vitality II")
+            || sebbuild.poe_mechanics.recovers_steadily(eq)
             || sebbuild.poe_gems.refills_from_parry(world.gems, eq.name) || eq.role == "travel" || !eq.triggered_by.is_empty() {
             core.skills.push(eq.clone())
         } else if (eq.weapon_sets_mask & boss) != 0u8 && clear != boss && eq.role == "banner" {

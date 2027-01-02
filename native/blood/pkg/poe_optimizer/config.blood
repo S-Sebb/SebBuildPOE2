@@ -2271,71 +2271,6 @@ pub fn asc_nodes_missing_required_skill(
     false
 }
 
-pub fn is_frenzy_gen_skill_key(sk_k: str) -> bool {
-    sk_k == "rending dash"
-        || sk_k == "combat frenzy"
-        || sk_k == "sniper's mark"
-        || sk_k == "engage"
-        || sk_k == "disengage"
-        || sk_k == "blood rage"
-        || sk_k == "cull the weak"
-        || sk_k == "mist raven"
-}
-
-priv fn is_endurance_gen_skill_key(sk_k: str) -> bool {
-    sk_k == "boneshatter" || sk_k == "magma barrier"
-}
-
-priv fn is_endurance_gen_support_key(supk: str) -> bool {
-    supk == "enduring impact i"
-        || supk == "enduring impact ii"
-        || supk == "perfected endurance"
-        || supk == "armour break"
-        || supk == "armour break ii"
-        || supk == "armour break iii"
-        || supk == "break endurance"
-}
-
-priv fn is_frenzy_payoff_skill_key(sk_k: str) -> bool {
-    sk_k == "barrage"
-        || sk_k == "bloodied blade"
-        || sk_k == "charge regulation"
-        || sk_k == "echoing strikes"
-        || sk_k == "eviscerate"
-        || sk_k == "explosive spear"
-        || sk_k == "glacial lance"
-        || sk_k == "gladiator's prowess"
-        || sk_k == "lightning spear"
-        || sk_k == "rain of arrows"
-        || sk_k == "sand scour"
-        || sk_k == "slicing winds"
-        || sk_k == "spear throw"
-        || sk_k == "spiral volley"
-        || sk_k == "storm lance"
-        || sk_k == "whirlwind lance"
-        || sk_k == "wind serpent's fury"
-}
-
-priv fn is_frenzy_payoff_support_key(supk: str) -> bool {
-    supk == "ferocity" || supk == "quench" || supk == "lunar bombardment"
-}
-
-priv fn is_frenzy_payoff_passive_node_opt(raw_id: i32) -> bool {
-    raw_id == 24753i32 // Combat Prowess
-        || raw_id == 10201i32 // Short Temper
-        || raw_id == 34543i32 // The Frenzied Bear
-        || raw_id == 40270i32 // Frenetic
-        || raw_id == 53835i32 // Lunaris' Despair
-        || raw_id == 29530i32 // Solaris' Wrath
-        || raw_id == 24344i32 // Viridi's Will
-        || raw_id == 23508i32 // Thrilling Chase
-        || raw_id == 27078i32 // Damage if Consumed Frenzy Charge
-        || raw_id == 35604i32 // Damage if Consumed Frenzy Charge
-        || raw_id == 11472i32 // Damage if Consumed Frenzy Charge
-        || raw_id == 19880i32 // Damage if Consumed Frenzy Charge
-        || raw_id == 59390i32 // Damage if Consumed Frenzy Charge
-}
-
 priv fn has_last_word_opt(s: str, word: str) -> bool {
     if s == word { return true }
     if s.len() <= word.len() { return false }
@@ -2579,7 +2514,7 @@ priv fn state_has_raw_frenzy_gen_opt(state: sebbuild.poe_types.BuildState) -> bo
         if skill_has_support_key(eq.supports.view_of(), "ferocity") {
             continue
         }
-        if is_frenzy_gen_skill_key(sebbuild.poe_types.norm_key(eq.name)) {
+        if sebbuild.poe_mechanics.gives_frenzy(eq.name) {
             return true
         }
         if has_parry && skill_has_support_key(eq.supports.view_of(), "frenzied riposte") {
@@ -2631,11 +2566,11 @@ priv fn state_has_raw_endurance_gen_opt(state: sebbuild.poe_types.BuildState) ->
     }
     for eq in state.skills.view_of() {
         if !eq.enabled { continue }
-        if is_endurance_gen_skill_key(sebbuild.poe_types.norm_key(eq.name)) {
+        if sebbuild.poe_mechanics.gives_endurance(eq.name) {
             return true
         }
         for sup in eq.supports.view_of() {
-            if is_endurance_gen_support_key(sebbuild.poe_types.norm_key(sup)) {
+            if sebbuild.poe_mechanics.support_gives_endurance(sup) {
                 return true
             }
         }
@@ -2739,32 +2674,32 @@ pub fn state_has_endurance_charge_gen(state: sebbuild.poe_types.BuildState) -> b
 pub fn state_has_frenzy_payoff(state: sebbuild.poe_types.BuildState) -> bool {
     for eq in state.skills.view_of() {
         if !eq.enabled { continue }
-        if is_frenzy_payoff_skill_key(sebbuild.poe_types.norm_key(eq.name)) {
+        if sebbuild.poe_mechanics.profits_from_frenzy(eq.name) {
             return true
         }
         for sup in eq.supports.view_of() {
-            if is_frenzy_payoff_support_key(sebbuild.poe_types.norm_key(sup)) {
+            if sebbuild.poe_mechanics.support_profits_from_frenzy(sup) {
                 return true
             }
         }
     }
     for nid in state.shared_nodes.view_of() {
-        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
     }
     for nid in state.ws1_nodes.view_of() {
-        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
     }
     for nid in state.ws2_nodes.view_of() {
-        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
     }
     for nid in state.ws3_nodes.view_of() {
-        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
     }
     for nid in state.disconnected_nodes.view_of() {
-        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
     }
     for it in state.items.view_of() {
-        if is_frenzy_payoff_passive_node_opt(it.anoint_node) {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(it.anoint_node) {
             return true
         }
         for ul in it.unique_lines.view_of() {

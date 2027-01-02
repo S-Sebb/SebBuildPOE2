@@ -375,11 +375,11 @@ priv fn append_gem_moves(
     let rewarded = sebbuild.poe_types.corrupted_gem_levels(st.items.view_of()) > 0.0
     if rewarded { out.push(PolishMove { flip_corrupt: true }) }
     let sources = 0i32
-    for eq in st.skills.view_of() { if eq.enabled && sebbuild.poe_opt_jewels.is_frenzy_generator_skill_name(eq.name) { sources += 1i32 } }
+    for eq in st.skills.view_of() { if eq.enabled && sebbuild.poe_mechanics.gives_frenzy(eq.name) { sources += 1i32 } }
     for eq in st.skills.view_of() {
         if swappable_gem(st, eq) { out.push(PolishMove { drop: eq.name.clone() }) }
         // With two sources of charges, one can be left for waves and bosses.
-        if eq.enabled && (eq.off_packs || (sources > 1i32 && sebbuild.poe_opt_jewels.is_frenzy_generator_skill_name(eq.name))) {
+        if eq.enabled && (eq.off_packs || (sources > 1i32 && sebbuild.poe_mechanics.gives_frenzy(eq.name))) {
             out.push(PolishMove { host: eq.name.clone(), flip_packs: true })
         }
         // Corrupted gems can gain levels and pay with Life. The price and the Life decide.

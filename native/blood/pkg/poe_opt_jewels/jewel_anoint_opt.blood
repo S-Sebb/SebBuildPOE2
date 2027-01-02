@@ -1696,24 +1696,6 @@ priv fn is_frenzy_charge_count_or_duration_notable(raw_id: i32) -> bool {
         || raw_id == 48828i32 // Gain Maximum Frenzy Charges on Gaining Frenzy Charge (2%)
 }
 
-priv fn is_frenzy_payoff_passive_node(raw_id: i32) -> bool {
-    // Priority-1 data/reference/tree-1.0.0.json nodes that grant a payoff from consuming,
-    // spending, or holding Frenzy Charges.
-    raw_id == 24753i32 // Combat Prowess
-        || raw_id == 10201i32 // Short Temper
-        || raw_id == 34543i32 // The Frenzied Bear
-        || raw_id == 40270i32 // Frenetic
-        || raw_id == 53835i32 // Lunaris' Despair
-        || raw_id == 29530i32 // Solaris' Wrath
-        || raw_id == 24344i32 // Viridi's Will
-        || raw_id == 23508i32 // Thrilling Chase
-        || raw_id == 27078i32 // Damage if Consumed Frenzy Charge
-        || raw_id == 35604i32 // Damage if Consumed Frenzy Charge
-        || raw_id == 11472i32 // Damage if Consumed Frenzy Charge
-        || raw_id == 19880i32 // Damage if Consumed Frenzy Charge
-        || raw_id == 59390i32 // Damage if Consumed Frenzy Charge
-}
-
 priv fn is_frenzy_count_or_duration_stat(sid: u16) -> bool {
     sid == sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT
         || sid == sebbuild.poe_types.STAT_FRENZY_EXTRA_GAIN_CHANCE
@@ -1731,68 +1713,6 @@ priv fn is_frenzy_charge_stat(sid: u16) -> bool {
         || sid == sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES
         || sid == sebbuild.poe_types.STAT_MOVE_SPEED_PER_FRENZY
         || sid == sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT_FRENZY_RECENT
-}
-
-pub fn is_frenzy_generator_skill_name(name: str) -> bool {
-    // Priority-1 poe2db_1.0 skill generators: Rending Dash, Combat Frenzy, Sniper's Mark,
-    // Engage/Disengage (consuming Parried), Blood Rage, Cull The Weak, Mist Raven.
-    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
-    low == "rending dash"
-        || low == "combat frenzy"
-        || low == "sniper's mark"
-        || low == "engage"
-        || low == "disengage"
-        || low == "blood rage"
-        || low == "cull the weak"
-        || low == "mist raven"
-}
-
-priv fn is_endurance_generator_skill_name(name: str) -> bool {
-    // Priority-1 data/poe2db_1.0/: Boneshatter (Garukhans_Resolve.txt:89),
-    // Magma Barrier (Chaos_Attunement.txt:75).
-    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
-    low == "boneshatter" || low == "magma barrier"
-}
-
-priv fn is_endurance_generator_support_name(name: str) -> bool {
-    // Priority-1 data/poe2db_1.0/supports_1.0.1.json GeneratesCharges Endurance supports.
-    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
-    low == "enduring impact i"
-        || low == "enduring impact ii"
-        || low == "perfected endurance"
-        || low == "armour break"
-        || low == "armour break ii"
-        || low == "armour break iii"
-        || low == "break endurance"
-}
-
-priv fn is_frenzy_payoff_skill_name(name: str) -> bool {
-    // Priority-1 data/poe2db_1.0/ skills that consume Frenzy Charges or grant a benefit while
-    // holding Frenzy Charges (Charge Regulation).
-    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
-    low == "barrage"
-        || low == "bloodied blade"
-        || low == "charge regulation"
-        || low == "echoing strikes"
-        || low == "eviscerate"
-        || low == "explosive spear"
-        || low == "glacial lance"
-        || low == "gladiator's prowess"
-        || low == "lightning spear"
-        || low == "rain of arrows"
-        || low == "sand scour"
-        || low == "slicing winds"
-        || low == "spear throw"
-        || low == "spiral volley"
-        || low == "storm lance"
-        || low == "whirlwind lance"
-        || low == "wind serpent's fury"
-}
-
-priv fn is_frenzy_payoff_support_name(name: str) -> bool {
-    // Priority-1 data/poe2db_1.0/supports_1.0.1.json supports that consume or trigger on Frenzy Charges.
-    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
-    low == "ferocity" || low == "quench" || low == "lunar bombardment"
 }
 
 priv fn skill_has_support_lower(supports: [str], target_low: str) -> bool {
@@ -2097,7 +2017,7 @@ priv fn state_has_raw_frenzy_charge_generator(
         if skill_has_support_lower(eq.supports.view_of(), "ferocity") {
             continue
         }
-        if is_frenzy_generator_skill_name(eq.name) {
+        if sebbuild.poe_mechanics.gives_frenzy(eq.name) {
             return true
         }
         // Priority-1 supports_1.0.1.json:
@@ -2153,11 +2073,11 @@ priv fn state_has_raw_endurance_charge_generator(
     }
     for eq in state.skills {
         if !eq.enabled { continue }
-        if is_endurance_generator_skill_name(eq.name) {
+        if sebbuild.poe_mechanics.gives_endurance(eq.name) {
             return true
         }
         for sup in eq.supports {
-            if is_endurance_generator_support_name(sup) {
+            if sebbuild.poe_mechanics.support_gives_endurance(sup) {
                 return true
             }
         }
@@ -2224,17 +2144,17 @@ priv fn state_has_frenzy_payoff(
 ) -> bool {
     for eq in state.skills {
         if !eq.enabled { continue }
-        if is_frenzy_payoff_skill_name(eq.name) {
+        if sebbuild.poe_mechanics.profits_from_frenzy(eq.name) {
             return true
         }
         for sup in eq.supports {
-            if is_frenzy_payoff_support_name(sup) {
+            if sebbuild.poe_mechanics.support_profits_from_frenzy(sup) {
                 return true
             }
         }
     }
     for nid in alloc.items_view() {
-        if is_frenzy_payoff_passive_node(nid) {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) {
             return true
         }
     }
