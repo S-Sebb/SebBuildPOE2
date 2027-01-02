@@ -148,6 +148,9 @@ priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuil
     let dt = st.t - st.settled_t
     let (life, mana) = session.current_pools()
     settle_pools(mut st, cfg, sebbuild.poe_types.HitPools { life: damage_to_empty(life, st.corrupted_blood), mana: mana_for_hits(life, mana, cfg.damage_to_mana_frac), es: st.es_pool_rem }, dt)
+    let goal = cfg.replay.goal() * cfg.replay.size()
+    let late = if goal > 0i32 { 3i32 * st.packs_killed >= 2i32 * goal } else { 3.0 * st.t >= 2.0 * cfg.dur_s }
+    if late && st.es_pool_rem > st.late_es { st.late_es = st.es_pool_rem }
     st.corrupted_blood_s += 0.5 * (before + st.corrupted_blood) * dt
     st.life_s += 0.5 * ((if st.life_before < 0.0 { life } else { st.life_before }) + life) * dt
     st.life_before = life
@@ -276,29 +279,22 @@ priv fn build_report(
         || (sl_end_pct >= 95.0 && net_loss_pct_s <= 0.05)
         || (max_lq_pct >= 99.0 && sl_end_pct >= 70.0)
 
-    let ci_es_self_ok: bool = if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 {
-        let ci_es_rec: f64 = cfg.es_regen_s * std.f64.max(1.0, dur_s)
-        cfg.max_es > 0.0 && (st.es_pool_rem >= 0.50 * cfg.max_es || ci_es_rec >= 0.99 * st.es_self_dmg_total)
-    } else {
-        true
-    }
-    let es_cost_ok: bool = if st.es_cost_failed {
-        false
-    } else if st.es_cost_total > 0.0 {
-        let es_rec: f64 = cfg.es_regen_s * std.f64.max(1.0, dur_s)
-        cfg.max_es > 0.0 && (st.es_pool_rem > 0.0 || es_rec >= 0.95 * st.es_cost_total)
-    } else {
-        true
-    }
+    // A pool that only falls empties in a long enough fight.
+    let es_spent: f64 = st.es_cost_total + st.es_self_dmg_total
+    let es_steady: bool = es_spent <= 0.0
+        || cfg.es_regen_s * std.f64.max(1.0, dur_s) >= 0.99 * es_spent
+        || (cfg.max_es > 0.0 && st.late_es >= 0.99 * cfg.max_es)
+    let es_cost_ok: bool = !st.es_cost_failed && (st.es_cost_total <= 0.0 || es_steady)
     let ward_cost_ok: bool = !st.ward_cost_failed
     let es_drain_ok: bool = cfg.es_drain_ok && !st.es_drain_failed
-    let self_drain_ok: bool = sl_rep.oom_events == 0i32
-        && sl_min_pct >= 50.0
-        && steady_life_ok
-        && es_drain_ok
-        && ci_es_self_ok
-        && es_cost_ok
-        && ward_cost_ok
+    let fault: sebbuild.poe_types.PoolFault = if sl_rep.oom_events > 0i32 || l_rep.oom_events > 0i32 || (any_life_drain && l_min_pct <= 0.0) { .LifeOut }
+        else if !steady_life_ok { .LifeFalls }
+        else if st.es_cost_failed { .EsUnpaid }
+        else if !es_drain_ok { .EsDrained }
+        else if !es_steady { .EsFalls }
+        else if !ward_cost_ok { .WardUnpaid }
+        else { .None }
+    let self_drain_ok: bool = fault == .None
     let life_ok: bool = l_rep.oom_events == 0i32 && (!any_life_drain || l_min_pct > 0.0)
 
     // Blood Price effective enemy HP reservation multiplier
@@ -374,6 +370,7 @@ priv fn build_report(
         excess_life_s: st.corrupted_blood_excess / dur_s,
         pools: mean_pools.clone(),
         low_pools: if st.low_pools.life >= 0.0 { st.low_pools.clone() } else { mean_pools },
+        fault,
         mana_report: m_rep,
         life_report: l_rep,
         self_life_report: sl_rep,

@@ -8417,6 +8417,7 @@ priv fn run_template_timeline_impl(
     rep.life_pct = 100.0 * trep.life / l_max
     rep.excess_life_pct_s = 100.0 * trep.excess_life_s / std.f64.max(1.0, ws_stats.max_life)
     rep.corrupted_blood_pct = 100.0 * trep.corrupted_blood / std.f64.max(1.0, ws_stats.max_life)
+    rep.fault = trep.fault
     rep.pools = pool_shares(trep.pools, l_max, m_max, ws_stats.max_es)
     rep.low_pools = pool_shares(trep.low_pools, l_max, m_max, ws_stats.max_es)
     rep.activated_mask = trep.activated_mask
@@ -12694,22 +12695,22 @@ priv fn validate_with_jewel_bundles(
         errors.push("Expedition timeline has ${exp_tl.oom_events} OOM events")
     }
     if !boss_tl.life_ok || !boss_tl.self_drain_ok {
-        errors.push("Boss timeline fails life/self-drain sustain")
+        errors.push("Boss timeline fails life/self-drain sustain: ${boss_tl.fault.words()}")
     }
     if !boss_tl.es_cost_ok {
-        errors.push("Boss timeline fails ES cost sustain")
+        errors.push("Boss timeline fails ES cost sustain: ${boss_tl.fault.words()}")
     }
     if !clear_tl.life_ok || !clear_tl.self_drain_ok {
-        errors.push("Clear timeline fails life/self-drain sustain")
+        errors.push("Clear timeline fails life/self-drain sustain: ${clear_tl.fault.words()}")
     }
     if !clear_tl.es_cost_ok {
-        errors.push("Clear timeline fails ES cost sustain")
+        errors.push("Clear timeline fails ES cost sustain: ${clear_tl.fault.words()}")
     }
     if !exp_tl.life_ok || !exp_tl.self_drain_ok {
-        errors.push("Expedition timeline fails life/self-drain sustain")
+        errors.push("Expedition timeline fails life/self-drain sustain: ${exp_tl.fault.words()}")
     }
     if !exp_tl.es_cost_ok {
-        errors.push("Expedition timeline fails ES cost sustain")
+        errors.push("Expedition timeline fails ES cost sustain: ${exp_tl.fault.words()}")
     }
     if spirit_ws1.total_reserved > spirit_ws1.total_capacity {
         errors.push("WS1 spirit over budget")
@@ -13645,6 +13646,9 @@ priv fn evaluate_ordered_windows(
         errors.push(he.clone())
     }
     refuse_costly_passives(world, state, mut errors)
+    if low_ehp < stage.worst_second_floor(ehp_min) {
+        errors.push("EHP falls to ${low_ehp.to_i64()} in the worst second of a fight, needs ${stage.worst_second_floor(ehp_min).to_i64()}: costs, drains or damage to itself empty what protects it")
+    }
     // Keep the short timeline diagnostics intact. Use the measured layout
     // scores for final ranking, fun, exported DPS and the observed floors.
     let clear_score = match measured { .Some(m) => m.clear, .None => clear_tl.dps }

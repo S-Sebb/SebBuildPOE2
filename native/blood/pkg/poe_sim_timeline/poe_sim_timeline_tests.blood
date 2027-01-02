@@ -8309,3 +8309,80 @@ test "A hit meets Life, Mana and Energy Shield as they were at the same moment" 
     let kept = simulate_timeline(cfg, hit_costs_es)
     assert kept.pools.es > 900.0 && kept.low_pools.es > 900.0
 }
+
+// One archetype: what it holds, what comes back, what a use costs (every 0.5 s).
+struct Payer {
+    name: str,
+    life: f64 = 2000.0, life_regen: f64 = 0.0,
+    mana: f64 = 1000.0, mana_regen: f64 = 0.0,
+    es: f64 = 0.0, es_regen: f64 = 0.0,
+    mana_cost: f64 = 0.0, life_cost: f64 = 0.0, es_cost: f64 = 0.0, ward_cost: f64 = 0.0,
+    mana_share: f64 = 0.0, blood_magic: bool = false, ci: bool = false,
+    dur: f64 = 60.0,
+    mana_lasts: bool = true,
+    fault: sebbuild.poe_types.PoolFault = .None,
+    // What a hit meets on average and in the worst second, all pools together.
+    mean: f64 = 0.0, low: f64 = 0.0,
+}
+
+priv fn use_of(p: Payer, _st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 1.0, p.mana_cost)
+    h.life_cost = p.life_cost
+    h.es_cost = p.es_cost
+    h.ward_cost = p.ward_cost
+    h
+}
+
+test "Every way to pay and to protect gets the right verdict" {
+    let all: Vec<Payer> = [
+        // Mana that only pays may empty itself as long as no use is missed: it protects nothing.
+        Payer { name: "Mana pays and comes back", mana_cost: 50.0, mana_regen: 100.0, mean: 2000.0, low: 2000.0 },
+        Payer { name: "Mana runs dry", mana_cost: 50.0, mana_lasts: false, mean: 2000.0, low: 2000.0 },
+        Payer { name: "Life pays and comes back", life_cost: 50.0, life_regen: 100.0, mean: 2000.0, low: 1950.0 },
+        Payer { name: "Life pays faster than it comes back", life_cost: 50.0, life_regen: 80.0, fault: .LifeFalls, mean: 1400.0, low: 810.0 },
+        Payer { name: "Life pays itself to death", life_cost: 50.0, fault: .LifeOut },
+        Payer { name: "Blood Magic within its regeneration", blood_magic: true, mana_cost: 50.0, life_regen: 100.0, mean: 2000.0, low: 1950.0 },
+        Payer { name: "Blood Magic beyond it", blood_magic: true, mana_cost: 50.0, life_regen: 20.0, fault: .LifeOut },
+        Payer { name: "Mana and Life share the cost", mana_cost: 40.0, mana_regen: 80.0, life_cost: 10.0, life_regen: 20.0, mean: 2000.0, low: 1990.0 },
+        Payer { name: "Mana and Life share it, Life falls", mana_cost: 40.0, mana_regen: 80.0, life_cost: 10.0, life_regen: 5.0, fault: .LifeFalls, mean: 1550.0, low: 1100.0 },
+        // Mind Over Matter: the same Mana pays and protects.
+        Payer { name: "Mind Over Matter, light use", mana_share: 1.0, mana_cost: 50.0, mana_regen: 100.0, mean: 3000.0, low: 2950.0 },
+        Payer { name: "Mind Over Matter, heavy use", mana_share: 1.0, mana_cost: 50.0, mana_regen: 86.0, mean: 2580.0, low: 2160.0 },
+        // A fifth from Mana: 500 of it protect 2,000 Life, whatever else is there.
+        Payer { name: "A fifth from Mana", mana_share: 0.2, mana_cost: 50.0, mana_regen: 100.0, mean: 2500.0, low: 2500.0 },
+        Payer { name: "A fifth from Mana, heavy use", mana_share: 0.2, mana_cost: 50.0, mana_regen: 86.0, mean: 2430.0, low: 2160.0 },
+        // Eldritch Battery: the Energy Shield is Mana.
+        Payer { name: "Eldritch Battery with Mind Over Matter", mana: 4000.0, mana_share: 1.0, mana_cost: 100.0, mana_regen: 200.0, mean: 6000.0, low: 6000.0 },
+        Payer { name: "Energy Shield pays and comes back", es: 1000.0, es_cost: 50.0, es_regen: 100.0, mean: 3000.0, low: 2950.0 },
+        Payer { name: "Energy Shield pays and only falls", es: 10000.0, es_cost: 50.0, fault: .EsFalls, mean: 9000.0, low: 6000.0 },
+        Payer { name: "Energy Shield is too small for the cost", es: 40.0, es_cost: 50.0, fault: .EsUnpaid },
+        // Chaos Inoculation: Life is 1 and can pay nothing.
+        Payer { name: "Chaos Inoculation pays Mana", ci: true, life: 1.0, es: 5000.0, mana_cost: 50.0, mana_regen: 100.0, mean: 5001.0, low: 5001.0 },
+        Payer { name: "Chaos Inoculation pays Life", ci: true, life: 1.0, es: 5000.0, life_cost: 20.0, fault: .LifeOut },
+        Payer { name: "Runic Ward pays", ward_cost: 20.0, fault: .WardUnpaid, mean: 2000.0, low: 2000.0 },
+        // Half of 4,000 Life is reserved: it neither pays nor protects.
+        Payer { name: "Reserved Life", life: 2000.0, life_cost: 50.0, life_regen: 100.0, mean: 2000.0, low: 1950.0 },
+    ]
+    for p in all.view_of() {
+        let cfg = make_base_cfg(.Boss, p.dur)
+        cfg.boss_max_hp = 1e12
+        cfg.max_life = p.life
+        cfg.max_mana = p.mana
+        cfg.max_es = p.es
+        cfg.es_regen_s = p.es_regen
+        cfg.blood_magic = p.blood_magic
+        cfg.chaos_inoculation = p.ci
+        cfg.damage_to_mana_frac = p.mana_share
+        cfg.session_cfg = make_base_session_cfg(p.dur, p.mana, p.mana_regen, p.life, p.life_regen)
+        cfg.session_cfg.blood_magic = if p.blood_magic { 1i32 } else { 0i32 }
+        let r = simulate_timeline_with_ctx(cfg, p, use_of)
+        std.test.assert_eq("${p.name}: ${r.fault.words()}", r.fault, p.fault)
+        std.test.assert_eq("${p.name}: uses without Mana", r.mana_report.oom_events == 0i32, p.mana_lasts)
+        std.test.assert_eq("${p.name}: verdict", r.self_drain_ok, p.fault == .None)
+        if p.mean <= 0.0 { continue }
+        let mean = r.pools.life + r.pools.mana + r.pools.es
+        let low = r.low_pools.life + r.low_pools.mana + r.low_pools.es
+        std.test.assert_eq("${p.name}: average ${mean}", std.f64.abs(mean - p.mean) < 60.0, true)
+        std.test.assert_eq("${p.name}: worst second ${low}", std.f64.abs(low - p.low) < 60.0, true)
+    }
+}

@@ -209,10 +209,10 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 // Vampiric Boosts Leech enough on packs in Acts 5 and 6, not on a boss.
                 let packs_sustain = stg.stage_num <= 6i32
                 assert !ok && sim.legality_errors.len() == (if packs_sustain { 1u64 } else if stg.stage_num == 8i32 { 4u64 } else { 3u64 })
-                assert sim.legality_errors[0u64] == "Boss timeline fails life/self-drain sustain"
+                assert sim.legality_errors[0u64].starts_with("Boss timeline fails life/self-drain sustain: Life keeps falling")
                 if packs_sustain { continue }
-                assert sim.legality_errors[1u64] == "Clear timeline fails life/self-drain sustain"
-                assert sim.legality_errors[2u64] == "Expedition timeline fails life/self-drain sustain"
+                assert sim.legality_errors[1u64].starts_with("Clear timeline fails life/self-drain sustain: Life keeps falling")
+                assert sim.legality_errors[2u64].starts_with("Expedition timeline fails life/self-drain sustain: Life keeps falling")
                 if stg.stage_num == 8i32 {
                     assert sim.legality_errors[3u64] == "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"
                 }
