@@ -3460,7 +3460,7 @@ pub fn build_dead_arch_flags_for_state(
                 flags.has_poison = true
             }
             if supk == "blade eruption" || supk == "impale"
-                || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii"
+                || supk == "impaling blade ii" || supk == "impaling blade iii"
                 || supk == "crystalline shards"
             {
                 flags.has_impale = true
