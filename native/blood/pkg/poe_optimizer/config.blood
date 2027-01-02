@@ -1676,7 +1676,8 @@ priv fn find_compatible_weapon_skill(
     ws3_cls: [str],
     ws3_dw: bool,
     has3: bool,
-    want_list: [str],
+    allowed: [str],
+    banned: [str],
 ) -> Option<sebbuild.poe_types.SkillSpec> {
     let legal = sebbuild.poe_catalog.legal_skills_for_spec(
         world.catalog, spec, stage, ascendancy, world.gems.skills.view_of(),
@@ -1684,6 +1685,7 @@ priv fn find_compatible_weapon_skill(
     let target_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
     for sk in legal.view_of() {
         if !sk.is_attack && !sk.is_spell { continue }
+        if !skill_allowed_and_not_banned_opt(sk.name, allowed, banned) { continue }
         if !sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, sk.name) { continue }
         let (prov_ok, g_item, _g_asc, _glv, g_mask) = skill_provenance_ok_for_state(st, sk.name)
         if !prov_ok { continue }
@@ -1697,16 +1699,6 @@ priv fn find_compatible_weapon_skill(
             if resolve_obtainable_skill_level(sk, stage, desired, -1i32, -1i32, -1i32) <= 0i32 {
                 continue
             }
-        }
-        if !want_list.is_empty() {
-            let in_w = for wn in want_list {
-                if sebbuild.poe_types.norm_key(wn) == sebbuild.poe_types.norm_key(sk.name) {
-                    break true
-                }
-            } else {
-                false
-            }
-            if !in_w { continue }
         }
         return .Some(sk.clone())
     }
@@ -1871,46 +1863,27 @@ pub fn revalidate_skills_for_equipped_weapons(
         return (out, false)
     }
 
+    // With no skill the stage allows for these weapons, the old bar stays and the simulator
+    // rejects the weapons.
     if !boss_ok {
-        let rep_opt: Option<sebbuild.poe_types.SkillSpec> = match find_compatible_weapon_skill(
-            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, stage.allowed_boss_skills.view_of(),
-        ) {
-            .Some(s) => .Some(s),
-            .None => find_compatible_weapon_skill(
-                world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, [],
-            ),
-        }
-        match rep_opt {
-            .Some(rs) => {
-                if add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, rs, "primary_boss") {
-                    out.primary_boss_skill = rs.name.clone()
-                    boss_ok = true
-                    if !clear_ok {
-                        clear_ok = true
-                        out.primary_clear_skill = rs.name.clone()
-                    }
-                }
-            },
-            .None => (),
+        let .Some(rs) = find_compatible_weapon_skill(
+            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3,
+            stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of(),
+        ) else { return (st.clone(), false) }
+        if !add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, rs, "primary_boss") { return (st.clone(), false) }
+        out.primary_boss_skill = rs.name.clone()
+        if !clear_ok && skill_allowed_and_not_banned_opt(rs.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) {
+            clear_ok = true
+            out.primary_clear_skill = rs.name.clone()
         }
     }
     if !clear_ok {
-        let rep_opt: Option<sebbuild.poe_types.SkillSpec> = match find_compatible_weapon_skill(
-            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, stage.allowed_clear_skills.view_of(),
-        ) {
-            .Some(s) => .Some(s),
-            .None => find_compatible_weapon_skill(
-                world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, [],
-            ),
-        }
-        match rep_opt {
-            .Some(rs) => {
-                if add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, rs, "primary_clear") {
-                    out.primary_clear_skill = rs.name.clone()
-                }
-            },
-            .None => (),
-        }
+        let .Some(rs) = find_compatible_weapon_skill(
+            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3,
+            stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of(),
+        ) else { return (st.clone(), false) }
+        if !add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, rs, "primary_clear") { return (st.clone(), false) }
+        out.primary_clear_skill = rs.name.clone()
     }
 
     out.skills = kept_skills
