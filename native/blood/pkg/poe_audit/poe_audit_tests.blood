@@ -5827,3 +5827,60 @@ test "the dead passive check judges the Notable that Heroic Tragedy puts in its 
         assert compute_dead_archetype_passives(sr.state, spec, res, k, t) == 0i32
     }
 }
+
+// Everything that is said about a build: how it evaluates, whether it is legal, and its audit.
+fn all_said(
+    world: sebbuild.poe_sim.WorldContext, res: AuditResources, spec: sebbuild.poe_types.BuildSpec,
+    r: sebbuild.poe_types.UnifiedBuildResults,
+) -> str needs { std.sys.Fs, std.tasks.Tasks } {
+    let said = ""
+    for at in [1u64, 3u64, 6u64, 7u64, 8u64, 9u64] {
+        let (stage, st) = (spec.stages[at].clone(), r.stages[at].state.clone())
+        let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+        said = "${said}${at} mask ${sim.clear_timeline.activated_mask} fun ${sim.fun_criteria_met}"
+        sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut sim)
+        sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, st, mut sim)
+        sebbuild.poe_sim.show_measured_damage(world, spec, stage, st, mut sim)
+        said = "${said} ${sim.legal} ${sim.objective} ${sim.boss_dps} ${sim.clear_dps} ${sim.exp_clear_dps} ${sim.sim_ehp_min} ${std.text.join(sim.legality_errors, "; ")}\n"
+    }
+    // No exported files: their names follow the id.
+    for f in audit_unified_results_with_path(res, spec, r.clone(), "", "").findings.view_of() { said = "${said}${f.pillar} ${f.stage} ${f.code} ${f.message}\n" }
+    said
+}
+
+test "A build's name decides nothing: the same states under another id evaluate, pass and audit the same" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = "../.."
+        let res = load_audit_resources(root)
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        for spec in [sebbuild.poe_specs.chayula_dagger_spec(), sebbuild.poe_specs.maa_sword_spec()] {
+            let saved = load_results_from_dir("${root}/${spec.build_dir}", spec.pob_stem)?.results
+            // Once as published, once with settings and states that no published build has:
+            // no skill limits, the default attack for clearing, Behead on the boss attack for
+            // both roles, and a campaign travel node that changes its attribute.
+            for odd in 0i32..3i32 {
+                let s = spec.clone()
+                let r = saved.clone()
+                for i in 0u64..r.stages.len() {
+                    if odd == 0i32 { break }
+                    s.stages[i].allowed_clear_skills = []
+                    s.stages[i].banned_clear_skills = []
+                    let clear = if odd == 2i32 { r.stages[i].state.primary_boss_skill.clone() } else if spec.class_name == "Monk" { "Dagger Stab" } else { "Sword Slash" }
+                    r.stages[i].state.primary_clear_skill = clear.clone()
+                    for k in 0u64..r.stages[i].state.skills.len() {
+                        if r.stages[i].state.skills[k].name == clear { r.stages[i].state.skills[k].supports = ["Behead II"] }
+                    }
+                    if r.stages[i].state.travel_attrs.len() > 0u64 && i % 2u64 == 1u64 {
+                        let was = r.stages[i].state.travel_attrs[0u64]
+                        r.stages[i].state.travel_attrs[0u64] = (was.0, if was.1 == sebbuild.poe_types.TravelAttr.Str { sebbuild.poe_types.TravelAttr.Dex } else { sebbuild.poe_types.TravelAttr.Str })
+                    }
+                }
+                let (s2, r2) = (s.clone(), r.clone())
+                s2.build_id = "another_build"
+                r2.build_id = s2.build_id.clone()
+                for i in 0u64..r2.stages.len() { r2.stages[i].state.build_id = s2.build_id.clone() }
+                assert all_said(world, res, s, r) == all_said(world, res, s2, r2)
+            }
+        }
+    }
+}
