@@ -2439,7 +2439,7 @@ priv fn format_opt_outcome_text(outcome: sebbuild.poe_optimizer.BuildOptOutcome,
         let sim = sr.sim
         let el_s = ms_to_s_u(so.elapsed_ms)
         out.push_str(
-            "  stage ${sr.stage_num} (${sr.stage_name}) [${so.archetype}]: ${el_s}s | boss=${sim.boss_dps} clear=${sim.clear_dps} ehp=${sim.sim_ehp_min} cost=${sim.total_cost_div}d legal=${sim.legal}\n",
+            "  stage ${sr.stage_num} (${sr.stage_name}) [${so.archetype}]: ${el_s}s | ${sebbuild.poe_optimizer.format_stage_metrics(sim)} | cost=${sim.total_cost_div}d legal=${sim.legal}\n",
         )
     }
     out.push_str("  results_json: ${outcome.results_json_path}\n")

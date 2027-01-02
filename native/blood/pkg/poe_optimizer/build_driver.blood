@@ -447,7 +447,7 @@ fn optimize_progression(
         if show_prog && runs.len() > 1u64 {
             for r in runs.view_of() {
                 let m = r.outcome.stage_result.sim
-                emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: objective=${m.objective} boss=${m.boss_dps} clear=${m.clear_dps} legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
+                emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: obj=${m.objective} | ${format_stage_metrics(m)} | legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
             }
         }
         paths = keep_paths(extend_paths(world.tree_bundle_for_class(spec.class_name).csr, stage, paths.view_of(), runs.view_of()))

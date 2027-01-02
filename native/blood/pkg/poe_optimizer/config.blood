@@ -3678,6 +3678,17 @@ pub fn build_jewel_opt_ctx(
     build_jewel_opt_ctx_with_table(world, bundle, kw_table, spec, stage, state, cfg)
 }
 
+// Fixed build-generation log metric layout:
+// clear=<clear_dps> | boss=<boss_dps> | exp_clear=<exp_clear_dps> | ehp=<sim_ehp_min> | max_phys_hit=<phys_hit>
+pub fn format_stage_metrics(res: sebbuild.poe_types.SimResult) -> str {
+    let clear = if res.clear_dps.is_finite() { std.f64.round(res.clear_dps).to_i64() } else { 0i64 }
+    let boss = if res.boss_dps.is_finite() { std.f64.round(res.boss_dps).to_i64() } else { 0i64 }
+    let exp_clear = if res.exp_clear_dps.is_finite() { std.f64.round(res.exp_clear_dps).to_i64() } else { 0i64 }
+    let ehp = if res.sim_ehp_min.is_finite() { std.f64.round(res.sim_ehp_min).to_i64() } else { 0i64 }
+    let max_phys_hit = if res.phys_hit.is_finite() { std.f64.round(res.phys_hit).to_i64() } else { 0i64 }
+    "clear=${clear} | boss=${boss} | exp_clear=${exp_clear} | ehp=${ehp} | max_phys_hit=${max_phys_hit}"
+}
+
 pub fn format_stage_progress(
     build_id: str,
     stage_idx: u64,
@@ -3687,7 +3698,7 @@ pub fn format_stage_progress(
     elapsed_ms: u64,
 ) -> str {
     let el_s = elapsed_ms.to_f64() / 1000.0
-    "[${build_id}] Stage ${stage_idx}/${total_stages} (${stage.name}): ${el_s}s | boss=${res.boss_dps} clear=${res.clear_dps} ehp=${res.sim_ehp_min} legal=${res.legal}"
+    "[${build_id}] Stage ${stage_idx}/${total_stages} (${stage.name}): ${el_s}s | ${format_stage_metrics(res)} | legal=${res.legal}"
 }
 
 // ---------------------------------------------------------------------------
