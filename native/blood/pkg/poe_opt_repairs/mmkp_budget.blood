@@ -903,6 +903,7 @@ pub fn repair_whole_build_budget(
                         let s = sebbuild.poe_gear_synth.clone_literal_item(it)
                         s.base_name = bn.clone()
                         s.name = "Synthesized ${bn}"
+                        s.implicit_lines_override = []
                         trim_sockets_to_cap(item_db, mut s)
                         cand_list.push(s)
                     }
