@@ -110,7 +110,11 @@ pub struct SwingHit {
     pub poison_limit: f64 = 1.0,
     pub poison_s: f64 = 0.0,
     pub ambush: bool = false,
+    pub low_life_more: f64 = 1.0,   // as in HitEvalOutput
+    pub met_low_life: bool = false,
 }
+
+fn HitEvalOutput.low_life_factor(h: HitEvalOutput, low: bool) -> f64 { if low { h.low_life_more } else { 1.0 } }
 
 fn distance(x: f64, y: f64, u: f64, v: f64) -> f64 { std.f64.sqrt((x-u)*(x-u) + (y-v)*(y-v)) }
 
@@ -215,7 +219,11 @@ fn swing_through(
             poison_nearby(mut st, cfg, mut session, t, pack + j, hit)
         }
         st.near[i].hit_t = t
-        let damage = (if in_arc { hit.damage } else { 0.0 }) + (if in_path { hit.dash_damage } else { 0.0 })
+        // Execute looks at the Life of each enemy, not at that of the first.
+        let life = pack_life(cfg, pack + j)
+        let low = life - st.nearby_damage[i] <= 0.35 * life
+        let execute = if low == hit.met_low_life { 1.0 } else if low { hit.low_life_more } else { 1.0 / hit.low_life_more }
+        let damage = execute * ((if in_arc { hit.damage } else { 0.0 }) + (if in_path { hit.dash_damage } else { 0.0 }))
         let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
     }
 }

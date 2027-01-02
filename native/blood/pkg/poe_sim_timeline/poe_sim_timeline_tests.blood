@@ -7951,6 +7951,23 @@ test "Waiting enemies keep the damage of earlier swings, their poison and their 
     for j in 1i32..6i32 { assert st.nearby_damage[j.to_u64()] == pack_life(cfg, j) }
 }
 
+test "Execute looks at the Life of each enemy a swing hits" {
+    let cfg = make_base_cfg(.Clear, 12.0)
+    cfg.monster_base_life = 1000.0
+    cfg.replay.layout = .Standard
+    cfg.replay.set_swing("cyclone", 1.6, 0.0)
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    st.nearby_damage[4u64] = 0.7 * pack_life(cfg, 4i32)
+    let was = st.nearby_damage[4u64]
+    // The target is healthy, the fifth enemy is not.
+    swing_through(mut st, cfg, mut session, 0.0, SwingHit { damage: 10.0, low_life_more: 1.4 })
+    assert st.nearby_damage[3u64] == 10.0 && std.f64.abs(st.nearby_damage[4u64] - was - 14.0) < 1e-9
+    // The target is on Low Life, so its hit holds the bonus already.
+    swing_through(mut st, cfg, mut session, 0.0, SwingHit { damage: 14.0, low_life_more: 1.4, met_low_life: true })
+    assert std.f64.abs(st.nearby_damage[3u64] - 20.0) < 1e-9 && std.f64.abs(st.nearby_damage[4u64] - was - 28.0) < 1e-9
+}
+
 test "Teleporting strikes take every enemy of the pack in their zone" {
     let cfg = make_eviscerate_cfg(.Clear, 2.6)
     cfg.replay.layout = .Wide

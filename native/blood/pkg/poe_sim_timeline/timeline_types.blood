@@ -1118,6 +1118,9 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
 // ---------------------------------------------------------------------------
 pub struct HitEvalOutput {
     pub clash: f64 = 1.0,
+    // Execute: more damage against a target on Low Life, and whether this hit has it.
+    pub low_life_more: f64 = 1.0,
+    pub met_low_life: bool = false,
     pub nova_damage: f64 = 0.0,
     pub nova_life: f64 = 0.0,
     pub nova_cd_s: f64 = 0.0,

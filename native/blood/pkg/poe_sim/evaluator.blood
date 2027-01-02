@@ -6344,6 +6344,8 @@ priv fn eval_step_with_ctx(
     out.life_bounty = ctx.life_bounty
     out.mana_bounty = ctx.mana_bounty
     out.blighted_wither_chance = ctx.blighted_wither_chance
+    out.low_life_more = ctx.tpl.more_vs_low_life
+    out.met_low_life = dyn_st.enemy_low_life
     out.moh_flat_per_hit = ctx.moh_flat
     out.loh_flat_per_hit = ctx.loh_flat
     out.eff_ml_pct = ctx.eff_ml_pct

@@ -1167,7 +1167,8 @@ pub fn simulate_timeline_with_ctx<C>(
             if consumed_fc > st.frenzy { st.util.br_recent_until = t + 4.0 }
             can_gen_fc = false
 
-            let base_strike_dmg: f64 = h_tot * dw_mult * per_use_nh.to_f64()
+            // Each Strike meets another enemy, or the same one with less Life.
+            let base_strike_dmg: f64 = h_tot * dw_mult * per_use_nh.to_f64() / hit.low_life_factor(hit.met_low_life)
             let planned: i32 = if init_strikes > 1i32 { init_strikes } else { 1i32 }
             let est_dot_dps: f64 = if no_dot { 0.0 } else { prev_bl_dps + active_ign_dps_pre + active_poi_dps_pre }
             let per_strike_dt_est: f64 = std.f64.max(0.05, eff_atk_time_s / 5.8)
@@ -1218,9 +1219,12 @@ pub fn simulate_timeline_with_ctx<C>(
                     }
                     extracted += bonus
                 }
-                let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult + bonus
-                esc_sum = esc_sum + strike_k_mult
-                if cfg.replay.size() > 0i32 { replay_strikes.push(strike_k_dmg) }
+                let met_life = if cfg.replay.size() > 0i32 { pack_life(cfg, st.packs_killed + cast_kills) } else if cast_kills == 0i32 { current_target_max_hp(st, cfg) } else { next_enemy_hp }
+                let low = if is_boss { hit.met_low_life } else { hp_rem <= 0.35 * met_life }
+                let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult * hit.low_life_factor(low) + bonus
+                esc_sum = esc_sum + strike_k_mult * hit.low_life_factor(low) / hit.low_life_factor(hit.met_low_life)
+                // The Life the replay meets decides there, after Heralds and explosions.
+                if cfg.replay.size() > 0i32 { replay_strikes.push(base_strike_dmg * strike_k_mult + bonus) }
                 k = k + 1i32
                 if !is_boss && !no_damage && hp_rem > 0.0 && strike_k_dmg > 0.0 {
                     hp_rem = hp_rem - strike_k_dmg
@@ -2362,6 +2366,8 @@ pub fn simulate_timeline_with_ctx<C>(
                 poison_limit: std.num.max(1i32, hit.poison_max_stacks).to_f64(),
                 poison_s: poi_dur,
                 ambush: is_ambush,
+                low_life_more: hit.low_life_more,
+                met_low_life: hit.met_low_life,
             }
             if cfg.channel_walk > 0.0 {
                 let speed = 4.0 * std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
@@ -2386,7 +2392,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     let dmg = if consumed_fc > 0i32 {
                         let strike_dt = std.f64.max(0.05, eff_atk_time_s / 5.8)
                         if t + eff_atk_time_s + j.to_f64() * strike_dt > cfg.dur_s + 1e-9 { break }
-                        if no_damage { 0.0 } else { replay_strikes[j.to_u64()] }
+                        if no_damage { 0.0 } else { replay_strikes[j.to_u64()] * hit.low_life_factor(st.mob_hp <= 0.35 * st.cur_target_max_life) }
                     } else {
                         let bonus = if j.to_u64() < per_strike_bonus.len() { per_strike_bonus[j.to_u64()] } else { 0.0 }
                         (st_dmg - extracted * frac) / strikes.to_f64() + bonus * frac
