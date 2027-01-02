@@ -136,3 +136,140 @@ test "Offerings and Minion Army engine scale accurately with GGPK tables" {
     assert std.f64.abs(bundle_st.bone_offering_dmg_taken_pct - (-25.0)) < 1e-6
     assert std.f64.abs(bundle_st.grim_remnant_life_stored - monster_base_life(90i32) * 0.88 * 0.35) < 1e-2
 }
+
+test "BUG3B-SHG-001 Totem limit lowering clears stale slots and reports autonomous DPS" {
+    let cfg3 = TotemConfig {
+        enabled: true,
+        kind: .Shockwave,
+        limit: 3i32,
+        duration_s: 12.0,
+        place_time_s: 0.5,
+        attack_interval_s: 1.0,
+        hit_dmg: 100.0,
+    }
+    let st = TotemState.empty()
+    for _ in 0i32..6i32 {
+        step_totems(cfg3, mut st, 0.5)
+    }
+    assert st.active_count == 3i32
+    assert st.total_hits > 0i32
+    assert std.f64.abs(totem_autonomous_dps(st) - (st.total_dmg / st.elapsed_s)) < 1e-9
+
+    let cfg1 = cfg3
+    cfg1.limit = 1i32
+    step_totems(cfg1, mut st, 0.5)
+    assert st.active_count == 1i32
+    assert !st.slots[1].active && !st.slots[2].active
+
+    let tm_on = TotemMinionConfig { enabled: true, totem: cfg3 }
+    let tm_off = TotemMinionConfig { enabled: true }
+    assert totem_is_primary_replacement(tm_on)
+    assert !totem_is_primary_replacement(tm_off)
+}
+
+test "BUG3B-SP-002/005/006/014 staged channels, Frost Bomb cap, Firestorm infusion, Ember quality" {
+    // BUG3B-SP-002: Flameblast 10 * 75% more = 8.5x, Volcano 3 * 150% more = 5.5x
+    let st = SpellDeliveryState {}
+    let fb = spell_delivery_for("flameblast", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_fb = eval_spell_delivery(fb, mut st, 0.0, true, 0.25)
+    assert std.f64.abs(fb.channel_time_mult - 10.0) < 1e-6
+    assert std.f64.abs(o_fb.single_target_mult - 8.5) < 1e-6
+
+    let vol = spell_delivery_for("volcano", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_vol = eval_spell_delivery(vol, mut st, 0.0, true, 0.8)
+    assert std.f64.abs(vol.channel_time_mult - 4.0) < 1e-6
+    assert std.f64.abs(o_vol.single_target_mult - 5.5) < 1e-6
+
+    // BUG3B-SP-005: Frost Bomb starts at 30%, compounds +2%/pulse up to 50% + 0.5%/q cap
+    assert std.f64.abs(frost_bomb_exposure_cap_pct(0i32) - 50.0) < 1e-6
+    assert std.f64.abs(frost_bomb_exposure_cap_pct(20i32) - 60.0) < 1e-6
+    let st_fb = SpellDeliveryState {}
+    let fbm = spell_delivery_for("frost bomb", 20i32, 20i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    assert std.f64.abs(fbm.exposure_cap_pct - 60.0) < 1e-6
+    let e1 = eval_spell_delivery(fbm, mut st_fb, 0.0, true, 0.8)
+    let e2 = eval_spell_delivery(fbm, mut st_fb, 1.0, true, 0.8)
+    let e3 = eval_spell_delivery(fbm, mut st_fb, 2.0, true, 0.8)
+    assert std.f64.abs(e1.extra_exposure_pct - 30.0) < 1e-6
+    assert std.f64.abs(e2.extra_exposure_pct - 32.0) < 1e-6
+    assert std.f64.abs(e3.extra_exposure_pct - 34.0) < 1e-6
+    let last_e = e3
+    for _ in 0i32..20i32 {
+        last_e = eval_spell_delivery(fbm, mut st_fb, 3.0, true, 0.8)
+    }
+    assert std.f64.abs(last_e.extra_exposure_pct - 60.0) < 1e-6
+
+    // BUG3B-SP-006: Firestorm Fire Infusion applies +100% more damage (2.0x) and freq mult
+    let st_fs = SpellDeliveryState {}
+    let fs_dry = spell_delivery_for("firestorm", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let fs_inf = spell_delivery_for("firestorm", 20i32, 0i32, SpellDeliveryFlags { has_infusion: true }, 0.0, 0i32)
+    let o_dry = eval_spell_delivery(fs_dry, mut st_fs, 0.0, true, 1.4)
+    let o_inf = eval_spell_delivery(fs_inf, mut st_fs, 0.0, true, 1.4)
+    assert std.f64.abs(o_dry.single_target_mult - 7.5) < 1e-6
+    assert std.f64.abs(o_inf.single_target_mult - 16.0) < 1e-6
+
+    // BUG3B-SP-014: Ember Fusillade +0.1%/q more damage per ember fired (suppressed by Gemling alt quality)
+    let st_ef0 = SpellDeliveryState {}
+    let st_ef20 = SpellDeliveryState {}
+    let st_ef_alt = SpellDeliveryState {}
+    let ef0 = spell_delivery_for("ember fusillade", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let ef20 = spell_delivery_for("ember fusillade", 20i32, 20i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let ef_alt = spell_delivery_for("ember fusillade", 20i32, 20i32, SpellDeliveryFlags { gemling_alt_quality: true }, 0.0, 0i32)
+    let oe0 = eval_spell_delivery(ef0, mut st_ef0, 0.0, true, 0.4)
+    let oe20 = eval_spell_delivery(ef20, mut st_ef20, 0.0, true, 0.4)
+    let oe_alt = eval_spell_delivery(ef_alt, mut st_ef_alt, 0.0, true, 0.4)
+    assert std.f64.abs(oe0.single_target_mult - 1.05) < 1e-6
+    assert std.f64.abs(oe20.single_target_mult - 1.07) < 1e-6
+    assert std.f64.abs(oe_alt.single_target_mult - 1.05) < 1e-6
+}
+
+test "BUG3B-SP-001/003/007/009 non-ailment DoT mult, trap primary dedup, Poison Trap gas, corpse area life" {
+    // BUG3B-SP-001: cfg.non_ailment_dot_mult applies inside tick_spell_dots without double-multiplying _with_mult
+    let cfg_dot = make_base_cfg(.Boss, 4.0)
+    cfg_dot.non_ailment_dot_mult = 1.5
+    cfg_dot.spell_dot = spell_dot_config_for_skill("Essence Drain", 100.0, 1.0)
+    let st_dot = TimelineState.new(cfg_dot.clone())
+    apply_spell_dot_on_cast(cfg_dot, mut st_dot, 0.0, 0.0, 1.0, 1.0)
+    let d1 = tick_spell_dots(cfg_dot, mut st_dot, 0.0, 1.0, 1.0)
+    assert std.f64.abs(d1 - 150.0) < 1e-6
+    let d2 = tick_spell_dots_with_mult(cfg_dot, mut st_dot, 1.0, 2.0, 1.0, cfg_dot.non_ailment_dot_mult)
+    assert std.f64.abs(d2 - 150.0) < 1e-6
+    assert std.f64.abs(active_spell_dot_dps_with_mult(st_dot, 2.5, 1.0, 1.5) - 150.0) < 1e-6
+
+    // BUG3B-SP-003: Traps add only secondary payload to st.total_direct_dmg (primary already added on cast in driver.blood)
+    let cfg_fire_t = make_base_cfg(.Boss, 2.0)
+    cfg_fire_t.spell_dot = spell_dot_config_for_skill("Fire Trap", 0.0, 1.0)
+    let st_fire_t = TimelineState.new(cfg_fire_t.clone())
+    apply_spell_dot_on_cast(cfg_fire_t, mut st_fire_t, 0.0, 100.0, 1.0, 1.0)
+    let _ = tick_spell_dots(cfg_fire_t, mut st_fire_t, 0.0, 0.5, 1.0)
+    assert std.f64.abs(st_fire_t.spell_dot_st.total_trap_det_dmg - 100.0) < 1e-6
+    assert std.f64.abs(st_fire_t.total_direct_dmg - 0.0) < 1e-6
+
+    let cfg_fr_t = make_base_cfg(.Boss, 2.0)
+    cfg_fr_t.spell_dot = spell_dot_config_for_skill("Freezing Trap", 8.0, 1.0)
+    let st_fr_t = TimelineState.new(cfg_fr_t.clone())
+    apply_spell_dot_on_cast(cfg_fr_t, mut st_fr_t, 0.0, 100.0, 1.0, 1.0)
+    let _ = tick_spell_dots(cfg_fr_t, mut st_fr_t, 0.0, 0.5, 1.0)
+    assert std.f64.abs(st_fr_t.spell_dot_st.total_trap_det_dmg - 380.0) < 1e-6
+    assert std.f64.abs(st_fr_t.total_direct_dmg - 280.0) < 1e-6
+
+    assert spell_dot_config_for_skill("Weaver's Trap", 0.0, 1.0).is_trap
+
+    // BUG3B-SP-007: Poison Trap gas cloud computes 20%/s poison DoT from fake hit when trap_gas_dot_dps is unset
+    let cfg_pt = make_base_cfg(.Boss, 4.0)
+    cfg_pt.spell_dot = spell_dot_config_for_skill("Poison Trap", 8.0, 1.0)
+    let st_pt = TimelineState.new(cfg_pt.clone())
+    apply_spell_dot_on_cast(cfg_pt, mut st_pt, 0.0, 500.0, 1.0, 1.0)
+    let pt_dot = tick_spell_dots(cfg_pt, mut st_pt, 0.0, 2.0, 1.2)
+    assert std.f64.abs(pt_dot - (poison_trap_gas_dot_dps(500.0, 1.2) * 2.0)) < 1e-6
+
+    // BUG3B-SP-009: Corpse detonation scales with area-level monsterLifeTable (fallback 10000 for area_lv <= 0)
+    assert std.f64.abs(corpse_ref_life_for_area_level(0i32) - 10000.0) < 1e-6
+    assert std.f64.abs(corpse_ref_life_for_area_level(80i32) - 31065.0) < 1e-6
+    let cfg_dd80 = make_base_cfg(.Boss, 2.0)
+    cfg_dd80.spell_dot = spell_dot_config_for_skill_at_area("Detonate Dead", 107.0, 1.0, 80i32)
+    let st_dd80 = TimelineState.new(cfg_dd80.clone())
+    apply_spell_dot_on_cast(cfg_dd80, mut st_dd80, 0.0, 0.0, 1.0, 1.0)
+    assert std.f64.abs(st_dd80.spell_dot_st.total_corpse_det_dmg - (31065.0 * 0.107)) < 0.01
+    let cfg_dc80 = spell_dot_config_for_skill_at_area("Decompose", 100.0, 1.0, 80i32)
+    assert cfg_dc80.corpse_is_chaos && std.f64.abs(cfg_dc80.corpse_ref_life - 31065.0) < 1e-6
+}

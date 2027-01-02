@@ -272,6 +272,11 @@ pub fn step_totems(cfg: TotemConfig, mut st: TotemState, dt: f64) {
     let atk_iv = std.f64.max(0.05, cfg.attack_interval_s)
     let hit_d = effective_totem_hit_dmg(cfg)
 
+    // Clear any stale slots beyond the current limit so `limit` is always strictly enforced.
+    for i in lim_u..MAX_TOTEM_SLOTS {
+        st.slots[i] = TotemSlot {}
+    }
+
     // Auto-place up to limit respecting place_time_s.
     st.next_place_cd_s = st.next_place_cd_s - dt
     if st.next_place_cd_s <= 0.0 {
@@ -285,6 +290,8 @@ pub fn step_totems(cfg: TotemConfig, mut st: TotemState, dt: f64) {
         if empty_idx < lim_u {
             st.slots[empty_idx] = TotemSlot { active: true, remaining_s: dur, action_cd_s: 0.0 }
             st.next_place_cd_s = std.f64.max(0.1, cfg.place_time_s)
+        } else {
+            st.next_place_cd_s = 0.0
         }
     }
 
@@ -311,6 +318,23 @@ pub fn step_totems(cfg: TotemConfig, mut st: TotemState, dt: f64) {
     }
     st.active_count = active_n
     st.elapsed_s = st.elapsed_s + dt
+}
+
+/// Pure autonomous totem DPS accumulated so far (`total_dmg / elapsed_s`).
+/// Callers simulating a primary Totem skill must replace `st.total_direct_dmg`
+/// with `st.totem_minion.totem.total_dmg` rather than summing both.
+pub fn totem_autonomous_dps(st: TotemState) -> f64 {
+    if st.elapsed_s > 0.0 {
+        st.total_dmg / st.elapsed_s
+    } else {
+        0.0
+    }
+}
+
+/// True when `cfg` models an autonomous primary Totem whose damage should replace
+/// `st.total_direct_dmg` instead of being summed on top of it.
+pub fn totem_is_primary_replacement(cfg: TotemMinionConfig) -> bool {
+    cfg.enabled && cfg.totem.enabled && cfg.totem.kind != .None
 }
 
 // ---------------------------------------------------------------------------
