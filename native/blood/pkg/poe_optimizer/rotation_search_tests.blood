@@ -67,7 +67,7 @@ test "mapping screen credits partial rare damage but cannot certify sustain or o
         wave.ward_cost_ok = true
         wave.dps = 5000.0
         assert mapping_progress(wave) == 5000.0
-        assert !sebbuild.poe_sim.sustain_cases(spec.build_id)[27u64].passes(wave)
+        assert !sebbuild.poe_sim.sustain_cases()[27u64].passes(wave)
         wave.min_mana_pct = 49.9
         assert mapping_progress(wave) == 0.0
 

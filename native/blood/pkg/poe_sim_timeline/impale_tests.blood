@@ -97,8 +97,8 @@ test "Dual-wield Engage supplies two distinct Eviscerate contacts without scalin
     assert std.f64.abs(r.direct_dps * dur - 2320.0) < 1e-6
 
     let clear = make_eviscerate_cfg(.Clear, 1.6)
-    clear.replay.layout = .Chain
-    clear.monster_base_life = 100.0
+    clear.replay.layout = .Standard
+    clear.monster_base_life = 10.0
     clear.init_utilities.engage_hit_dmg = 1.0
     clear.init_utilities.engage_hit_chance = 1.0
     clear.init_utilities.engage_impale = UtilityImpale { stored: 30.0 }

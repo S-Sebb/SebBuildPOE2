@@ -1660,8 +1660,6 @@ pub struct TimelineState {
     pub steps_run: i32,
 
     pub mob_hp: f64,
-    pub continuous_rare: bool = false,
-    pub rare_damage: f64 = 0.0,
     pub nearby_damage: [f64; 10] = [0.0; 10],
     near: [NearEnemy; 10] = [NearEnemy {}; 10],
     // Where the character stands in the pack template, and the pack it is in.
@@ -1897,7 +1895,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
     // BUILD_PRINCIPLES §2.2: ordinary mapping never swaps to WS3, even
     // if Dash is cooling down or fails to kill. Disable movement setup too.
     let util = cfg.init_utilities.clone()
-    if util.engage_swaps_weapon && cfg.replay.layout != .ToughRare && !cfg.scenario.is_boss() && !cfg.scenario.is_expedition() {
+    if util.engage_swaps_weapon && !cfg.scenario.is_boss() && !cfg.scenario.is_expedition() {
         util.has_engage_ws3 = false
     }
     TimelineState {
@@ -1907,7 +1905,6 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         scenario: cfg.scenario,
         steps_run: 0i32,
         mob_hp: init_target_life,
-        continuous_rare: cfg.replay.layout == .ToughRare,
         target_max_life: init_target_life,
         cur_target_max_life: init_target_life,
         mob_bl: 0.0,

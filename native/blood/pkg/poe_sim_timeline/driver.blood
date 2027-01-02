@@ -276,8 +276,7 @@ priv fn build_report(
     // final enemy. Never multiply a one-target replay by a coverage proxy.
     let damage = bp_mult * (st.total_direct_dmg + tot_dot + tot_herald)
     let resolved = st.packs_killed
-    if st.continuous_rare { damage = st.rare_damage * culled_end(st, cfg) }
-    else if cfg.replay.size() > 0i32 {
+    if cfg.replay.size() > 0i32 {
         damage = std.f64.clamp(st.cur_target_max_life - st.mob_hp, 0.0, st.cur_target_max_life)
         for k in 0i32..st.packs_killed { damage = damage + pack_life(cfg, k) }
         let pack = st.packs_killed - st.packs_killed % cfg.replay.size()
@@ -1242,7 +1241,7 @@ pub fn simulate_timeline_with_ctx<C>(
                         cast_kills = cast_kills + 1i32
                         pack_left = pack_left - 1i32
                         if pack_left == 0i32 {
-                            if chained || !eviscerate_reaches_next(cfg.replay.layout, cast_kills, cfg.replay.radius_scale) { break }
+                            if chained || !eviscerate_reaches_next(cfg.replay, cast_kills) { break }
                             chained = true
                             pack_left = cfg.replay.size()
                         }
@@ -1532,7 +1531,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         if extracting && consumed_fc == 0i32 && st.impales_len > 0i32 {
-            let left = if is_boss || st.continuous_rare { 1e100 } else { st.mob_hp }
+            let left = if is_boss { 1e100 } else { st.mob_hp }
             let contacts = if cfg.is_infernal_step { round_pos_half_even(dw_mult) } else { 1i32 }
             let groups = if cfg.is_infernal_step { per_use_nh } else { eff_n_hits }
             for j in 0i32..(groups + drill_ticks) {
@@ -2389,10 +2388,8 @@ pub fn simulate_timeline_with_ctx<C>(
                     // Each strike teleports to any enemy of this pack in its zone.
                     if st.packs_killed % cfg.replay.size() != 0i32
                         && in_strike_zone(st, cfg, st.packs_killed - packs_before_step) { st.pack_travel_s = 0.0 }
-                    if st.pack_travel_s > 0.0 || (cfg.replay.layout == .ToughRare && st.packs_killed > packs_before_step
-                        && st.packs_killed % cfg.replay.size() == 0i32) {
-                        if consumed_fc == 0i32 || crossed || !eviscerate_reaches_next(cfg.replay.layout,
-                            st.packs_killed - packs_before_step, cfg.replay.radius_scale) { break }
+                    if st.pack_travel_s > 0.0 {
+                        if consumed_fc == 0i32 || crossed || !eviscerate_reaches_next(cfg.replay, st.packs_killed - packs_before_step) { break }
                         crossed = true
                         st.pack_travel_s = 0.0
                     }

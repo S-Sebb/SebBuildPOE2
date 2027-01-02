@@ -5953,8 +5953,6 @@ pub struct StepCtx {
 
 priv fn target_life_share(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) -> f64 {
     if ctx.is_boss { return sebbuild.poe_sim_timeline.boss_life_share(st, t, ctx.boss_max_hp, ctx.dur_s) }
-    // The tough rare never dies in its replay. Like a boss, it is fought to its end.
-    if st.continuous_rare { return std.f64.clamp(1.0 - t / std.f64.max(1.0, ctx.dur_s), 0.0, 1.0) }
     if st.cur_target_max_life > 0.0 { st.mob_hp / st.cur_target_max_life } else { 1.0 }
 }
 
@@ -8107,7 +8105,7 @@ priv fn run_template_timeline_impl(
     replay.hoc_radius = rflags.hoc_radius
     // §2.2 excludes Engage from ordinary packs, even with a WS3 primary.
     // The swap flag alone cannot distinguish that case from a same-set action.
-    if scenario == .Clear && replay.layout != .ToughRare {
+    if scenario == .Clear {
         util.has_engage_ws3 = false
     }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
@@ -13077,7 +13075,7 @@ priv fn evaluate_hydrated_windows(
         .Mid => 35.0,
         .Late | .Chase => 48.0,
     }
-    let long_window: f64 = if replay.goal() > 0i32 { sebbuild.poe_sim_timeline.PACK_TIME_LIMIT } else if replay.layout == .ToughRare { 12.0 } else { replay.window_s }
+    let long_window: f64 = sebbuild.poe_sim_timeline.PACK_TIME_LIMIT
     let clear_dur_s: f64 = if screen_mapping { 60.0 } else if replay.size() > 0i32 && !replay.is_wave() { long_window } else { 16.0 }
     let exp_dur_s: f64 = if screen_mapping { 180.0 } else if replay.is_wave() { long_window } else { 24.0 }
     let boss_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, boss_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
@@ -13539,7 +13537,7 @@ priv fn evaluate_hydrated_windows(
     // events on the same layouts that established the measured score.
     if measured is .Some(m) {
         clear_mask = m.clear_mask
-        act_mask = boss_tl.activated_mask | clear_mask | m.wave_mask | m.rare_mask
+        act_mask = boss_tl.activated_mask | clear_mask | m.wave_mask
         clear_tl.frenzy_wait_s = m.frenzy_wait_s
         clear_tl.min_ordinary_packs = m.min_ordinary_packs
         clear_tl.ordinary_duration_s = m.ordinary_duration_s

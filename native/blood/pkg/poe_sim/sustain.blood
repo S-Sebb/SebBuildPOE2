@@ -10,55 +10,47 @@ pub struct SustainCase {
 
 pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> bool {
     let p = c.replay
-    let ordinary = !p.is_wave() && p.layout != .ToughRare
-    let complete = if p.layout == .ToughRare {
-        tl.targets_killed == 0i32 && tl.duration_s >= 12.0 - 1e-9 && tl.dps > 0.0
-    } else if ordinary {
-        // A fixed-duration rotation must finish at least the opening pack.
-        // A single generator kill can leave the rest stranded for the window.
-        p.size() > 0i32 && tl.targets_killed / p.size() >= std.num.max(1i32, p.goal())
-    } else { tl.targets_killed >= std.num.max(1i32, p.goal() * p.size()) }
-    complete
+    tl.targets_killed >= p.goal() * p.size()
         && tl.hits_per_s > 0.0 && tl.oom_events == 0i32
-        && (!ordinary || tl.engage_uses == 0i32)
-        && (p.goal() == 0i32 || tl.min_mana_pct >= 50.0)
+        && (p.is_wave() || tl.engage_uses == 0i32)
+        && tl.min_mana_pct >= 50.0
         && tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok
 }
 
-// G-CLR-01 & G-CLR-04. Run on finalists only, never in candidate scoring.
-pub fn sustain_cases(build_id: str) -> Vec<SustainCase> {
+// G-CLR-01. Run on finalists only, never in candidate scoring. Every build meets the same
+// packs: Clear cannot exceed the Life that is there, so other packs give other numbers.
+pub fn sustain_cases() -> Vec<SustainCase> {
     let cases = Vec.new<SustainCase>()
-    if build_id == "maa_sword" {
-        for (name, layout) in [("dense_packs", sebbuild.poe_sim_timeline.PackLayout.Dense),
-            ("multi_pack_chain", .Chain), ("sparse_packs", .Sparse),
-            ("tough_rare", .ToughRare), ("expedition_wave", .Wave)] {
-            cases.push(SustainCase { name: name.clone(), reset_name: "break_on_use",
-                replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout } })
-        }
-    } else {
-        for (name, layout) in [("standard", sebbuild.poe_sim_timeline.PackLayout.Standard),
-            ("spread", .Spread), ("wide_scattered", .Wide), ("expedition_wave", .Runic)] {
-            for level in [82i32, 68i32, 75i32] {
-                if layout == .Runic && level != 82i32 { continue }
-                for (reset_name, reset) in [("break_on_use", sebbuild.poe_sim_timeline.ResetMode.BreakOnUse),
-                    ("non_ambush_only", .NonAmbushOnly), ("never", .Never)] {
-                    cases.push(SustainCase { name: name.clone(), reset_name: reset_name.clone(),
-                        scored: level == 82i32 && reset == .BreakOnUse,
-                        replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: level, reset: reset } })
-                }
+    for (name, layout) in [("standard", sebbuild.poe_sim_timeline.PackLayout.Standard),
+        ("spread", .Spread), ("wide_scattered", .Wide), ("expedition_wave", .Runic)] {
+        for level in [82i32, 68i32, 75i32] {
+            if layout == .Runic && level != 82i32 { continue }
+            for (reset_name, reset) in [("break_on_use", sebbuild.poe_sim_timeline.ResetMode.BreakOnUse),
+                ("non_ambush_only", .NonAmbushOnly), ("never", .Never)] {
+                cases.push(SustainCase { name: name.clone(), reset_name: reset_name.clone(),
+                    scored: level == 82i32 && reset == .BreakOnUse,
+                    replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: level, reset: reset } })
             }
         }
     }
     cases
 }
 
+// Each triplet varies only whether a kill may reset Shroud. A reset that the first replay
+// of the three never had cannot be missed in the others, which are then the same replay.
+// `seen` is the first one's `shroud_reset_mask`, including item-granted Shroud and
+// multi-charge recovery.
+pub fn SustainCase.repeats(c: SustainCase, seen: u8) -> bool {
+    (c.replay.reset == .NonAmbushOnly && (seen & 1u8) == 0u8) || (c.replay.reset == .Never && (seen & 2u8) == 0u8)
+}
+
 // G-CLR-06. Campaign stages have no measured pack layouts of their own. Borrow the
 // ordinary endgame ones at the stage's level, with fewer packs for a shorter area.
 pub const CAMPAIGN_PACKS: i32 = 15i32
 
-pub fn campaign_cases(build_id: str, char_lv: i32) -> Vec<SustainCase> {
+pub fn campaign_cases(char_lv: i32) -> Vec<SustainCase> {
     let cases = Vec.new<SustainCase>()
-    for c in sustain_cases(build_id) {
+    for c in sustain_cases() {
         if !c.scored || c.replay.is_wave() { continue }
         let at_level = c.clone()
         at_level.replay.level = std.num.clamp(char_lv, 1i32, 68i32)
@@ -73,7 +65,6 @@ pub fn campaign_cases(build_id: str, char_lv: i32) -> Vec<SustainCase> {
 priv fn SustainCase.longer(c: SustainCase) -> SustainCase {
     let out = c.clone()
     out.replay.packs = 4i32 * c.replay.packs
-    out.replay.window_s = 4.0 * c.replay.window_s
     out
 }
 
@@ -87,8 +78,7 @@ priv fn SustainCase.campaign_failure(c: SustainCase, tl: sebbuild.poe_types.Time
     "${c.name}: ${tl.oom_events} casts without Mana, lowest Mana ${std.f64.floor(10.0 * tl.min_mana_pct) / 10.0}%, lowest Life ${std.f64.floor(10.0 * tl.min_life_pct) / 10.0}%$life"
 }
 
-// G-CLR-01 / G-CLR-04. See cb585a6f^ invoker/sim.py:18948 and
-// maa_sword/engine.py:17677-17685. Lower levels and alternate reset modes
+// G-CLR-01. See cb585a6f^ invoker/sim.py:18948. Lower levels and alternate reset modes
 // are sustain sensitivities only, never extra observations in the score.
 @derive(Copy)
 pub struct LayoutScores {
@@ -96,14 +86,12 @@ pub struct LayoutScores {
     pub ordinary_duration_s: f64 = 0.0,
     pub frenzy_wait_s: f64 = 0.0,
     // Life removed per second over a map with these shares of its life.
-    // Averaging DPS instead let a rare that never dies hide a rotation
-    // that stood waiting in front of ordinary packs.
+    // Averaging DPS instead would let one fast layout hide a slow one.
     pub clear: f64 = 0.0,
     pub clear_share: f64 = 0.0,
     pub clear_time: f64 = 0.0,
     pub wave: f64 = 0.0,
     pub clear_mask: u64 = 0u64,
-    pub rare_mask: u64 = 0u64,
     pub peak_manual_utilities: i32 = 0i32,
     pub wave_mask: u64 = 0u64,
     pub manual_seen: u64 = 0u64,
@@ -119,24 +107,19 @@ pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.po
     }
     // Keep all inputs for guides. Separate encounters do not require
     // pressing their combined set of buttons in one rotation.
-    if c.replay.layout == .ToughRare { m.rare_mask = tl.activated_mask }
-    else {
-        m.clear_mask = m.clear_mask | tl.activated_mask
-        let packs = tl.targets_killed / c.replay.size()
-        m.min_ordinary_packs = if m.ordinary_duration_s == 0.0 { packs } else { std.num.min(m.min_ordinary_packs, packs) }
-        m.ordinary_duration_s += tl.duration_s
-        m.frenzy_wait_s += tl.frenzy_wait_s
-    }
+    m.clear_mask = m.clear_mask | tl.activated_mask
+    let packs = tl.targets_killed / c.replay.size()
+    m.min_ordinary_packs = if m.ordinary_duration_s == 0.0 { packs } else { std.num.min(m.min_ordinary_packs, packs) }
+    m.ordinary_duration_s += tl.duration_s
+    m.frenzy_wait_s += tl.frenzy_wait_s
     m.peak_manual_utilities = std.num.max(m.peak_manual_utilities, sebbuild.poe_types.popcount_u64(tl.manual_repeated).to_i32())
     m.manual_seen = m.manual_seen | tl.manual_seen
     m.manual_repeated = m.manual_repeated | tl.manual_repeated
     let weight: f64 = match c.replay.layout {
-        .Standard | .Chain => 0.45,
+        .Standard => 0.45,
         .Spread => 0.25,
         .Wide => 0.30,
-        .Dense | .Sparse => 0.20,
-        .ToughRare => 0.15,
-        _ => 0.0,
+        .Runic | .Off => 0.0,
     }
     if weight <= 0.0 { return }
     m.clear_share = m.clear_share + weight
@@ -162,14 +145,9 @@ priv fn first_sustain_failure(
 ) -> Option<str> {
     if stage.is_campaign() { return .None }
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
-    let cases = sustain_cases(spec.build_id)
-    // Each triplet varies only whether a kill may reset Shroud. An absent
-    // transition cannot cause a first divergence. Track effective cooldown
-    // changes, including item-granted Shroud and multi-charge recovery.
     let reset_mask = 0u8
-    for c in cases.view_of() {
-        if c.replay.reset == .NonAmbushOnly && (reset_mask & 1u8) == 0u8 { continue }
-        if c.replay.reset == .Never && (reset_mask & 2u8) == 0u8 { continue }
+    for c in sustain_cases() {
+        if c.repeats(reset_mask) { continue }
         let replay = c.replay
         replay.fail_fast = true
         let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), replay, .None, mut memo)
@@ -288,7 +266,7 @@ priv fn campaign_failures(
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let memo = TimelineMemo {}
     let out = Vec.new<str>()
-    for short in campaign_cases(spec.build_id, stage.char_lv) {
+    for short in campaign_cases(stage.char_lv) {
         let c = short.longer()
         let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
         if !c.passes(tl) { out.push(c.campaign_failure(tl)) }
@@ -340,7 +318,7 @@ priv fn measure_hydrated_layouts(
 ) -> LayoutScores {
     let measured = LayoutScores {}
     let first = true
-    let cases = if stage.is_campaign() { campaign_cases(spec.build_id, stage.char_lv) } else { sustain_cases(spec.build_id) }
+    let cases = if stage.is_campaign() { campaign_cases(stage.char_lv) } else { sustain_cases() }
     for c in cases {
         if !c.scored || (timelines_only && !first && !c.replay.is_wave()) { continue }
         let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, c.replay, .None, mut memo)

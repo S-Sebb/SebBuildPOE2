@@ -672,13 +672,16 @@ priv fn charge_layout_trial(
 priv fn failed_layout(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut evals: u64,
 ) -> Option<(sebbuild.poe_sim.SustainCase, sebbuild.poe_types.TimelineReport)> {
-    for entry in sebbuild.poe_sim.sustain_cases(spec.build_id) {
+    let reset_mask = 0u8
+    for entry in sebbuild.poe_sim.sustain_cases() {
+        if entry.repeats(reset_mask) { continue }
         let c = entry.clone()
         // Stop a replay once its Mana floor is lost, as the final gate does.
         c.replay.fail_fast = true
         let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, c.replay)
         evals += 1u64
         let tl = if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
+        reset_mask = tl.shroud_reset_mask
         if !c.passes(tl) { return .Some((c, tl)) }
     }
     .None

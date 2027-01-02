@@ -193,11 +193,11 @@ pub fn run_sim_command_ex(
                 w.field_i64("clear_engage_uses", sim.clear_timeline.engage_uses.to_i64())
                 w.field_i64("clear_eviscerate_uses", sim.clear_timeline.eviscerate_uses.to_i64())
                 if !st_spec.is_campaign() {
-                    w.field_str("sustain_model", "live targets with travel and radius-limited explosions. MAA uses Standard positions, Spread for Sparse")
+                    w.field_str("sustain_model", "live targets with travel and radius-limited explosions, the same packs for every build")
                     w.key("sustain")
                     w.begin_array()
                     let measured = sebbuild.poe_sim.LayoutScores {}
-                    let cases = sebbuild.poe_sim.sustain_cases(bid)
+                    let cases = sebbuild.poe_sim.sustain_cases()
                     let passed = true
                     for c in cases.view_of() {
                         let result = sebbuild.poe_sim.evaluate_pack_replay(world, spec, st_spec, sr.state, c.replay)
