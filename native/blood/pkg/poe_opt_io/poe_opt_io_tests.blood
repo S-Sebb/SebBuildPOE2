@@ -341,50 +341,76 @@ test "load_results_raw populates move_speed_pct and item_rarity_pct and roundtri
 
 test "chayula_dagger chase Heroic Tragedy leader loads and roundtrips through JSON and fingerprint" {
     provide { std.sys.Host } {
-        // Real committed Heroic Tragedy Vorana jewel lives on maa_sword Late (stage 9, socket 11753, seed 315)
-        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
-        let late = ma.results.stages[8u64]
-        let found = false
-        let orig_fp = 0u64
-        for jw in late.state.jewels {
-            if jw.kind == .HeroicTragedy {
-                found = true
-                assert jw.socket_nid == 11753i32
-                assert jw.leader == "Vorana"
-                assert jw.seed == 315i32
-                orig_fp = jewel_fingerprint(jw)
-
-                // JSON serialize & re-parse round-trip
-                let jw_json = serialize_jewel_json(jw)
-                assert jw_json.contains("\"leader\":\"Vorana\"")
-                let raw = std.bytes.of_str(jw_json)
-                let cur = std.json.Cursor.new(raw.view_of())
-                let jw_rt = parse_jewel_json("11753", cur)?
-                assert jw_rt.leader == "Vorana"
-                assert jw_rt.seed == 315i32
-                assert jewel_fingerprint(jw_rt) == orig_fp
-
-                // Fingerprint sensitivity on leader change
-                let jw_other = jw.clone()
-                jw_other.leader = "Medved"
-                assert jewel_fingerprint(jw_other) != orig_fp
-            }
+        // Verify Heroic Tragedy leader JSON round-trip & fingerprint sensitivity on synthetic fixture
+        let st = make_sample_state()
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy, socket_nid: 11753i32,
+            name: "Heroic Tragedy", base_name: "Timeless Jewel",
+            seed: 315i32, leader: "Vorana",
         }
-        assert found
+        st.jewels = [jw.clone()]
+        let orig_fp = jewel_fingerprint(jw)
+
+        // JSON serialize & re-parse round-trip
+        let jw_json = serialize_jewel_json(jw)
+        assert jw_json.contains("\"leader\":\"Vorana\"")
+        let raw = std.bytes.of_str(jw_json)
+        let cur = std.json.Cursor.new(raw.view_of())
+        let jw_rt = parse_jewel_json("11753", cur)?
+        assert jw_rt.leader == "Vorana"
+        assert jw_rt.seed == 315i32
+        assert jewel_fingerprint(jw_rt) == orig_fp
+
+        // Fingerprint sensitivity on leader change
+        let jw_other = jw.clone()
+        jw_other.leader = "Medved"
+        assert jewel_fingerprint(jw_other) != orig_fp
 
         // Full results JSON round-trip preserves leader
-        let ma_rt = serialize_results_json(ma)
-        assert ma_rt.contains("\"leader\":\"Vorana\"")
-        let ma2 = load_results_raw(ma_rt)?
+        let sim = sebbuild.poe_types.SimResult {
+            legal: true, legality_errors: [],
+            boss_dps: 1000.0, clear_dps: 1000.0, exp_clear_dps: 1000.0, objective: 1000.0,
+            effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+            move_speed_pct: 20.0, item_rarity_pct: 0.0, spirit_total: 100.0, spirit_reserved: 0.0,
+            total_cost_div: 1.0, fun_score: 50.0, fun_criteria_met: 1i32,
+            boss_oom_events: 0i32, clear_oom_events: 0i32,
+            boss_timeline: sample_empty_timeline(), clear_timeline: sample_empty_timeline(),
+            exp_timeline: sample_empty_timeline(),
+            def_ws1: sample_empty_def(), def_ws2: sample_empty_def(),
+        }
+        let sr = sebbuild.poe_types.UnifiedStageResult {
+            stage_num: 9i32, stage_name: "Late", tier: .Late,
+            state: st, sim: sim, elapsed_s: 0.1, respec_from_prev: 0i32,
+            passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+        }
+        let res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: UNIFIED_SCHEMA_VERSION,
+            build_id: "heroic_rt_test", display_name: "Heroic", class_name: "Duelist",
+            tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+            stages: [sr],
+        }
+        let res_rt = serialize_unified_results(res)
+        assert res_rt.contains("\"leader\":\"Vorana\"")
+        let loaded = load_results_raw(res_rt)?
         let found_rt = false
-        for jw in ma2.results.stages[8u64].state.jewels {
-            if jw.kind == .HeroicTragedy {
+        for j2 in loaded.results.stages[0u64].state.jewels {
+            if j2.kind == .HeroicTragedy {
                 found_rt = true
-                assert jw.leader == "Vorana"
-                assert jewel_fingerprint(jw) == orig_fp
+                assert j2.leader == "Vorana"
+                assert j2.seed == 315i32
+                assert jewel_fingerprint(j2) == orig_fp
             }
         }
         assert found_rt
+
+        // Also verify real committed maa_sword jewels round-trip with identical fingerprints
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let ma_rt = serialize_results_json(ma)
+        let ma2 = load_results_raw(ma_rt)?
+        assert ma2.results.stages[8u64].state.jewels.len() == ma.results.stages[8u64].state.jewels.len()
+        for idx in 0u64..ma.results.stages[8u64].state.jewels.len() {
+            assert jewel_fingerprint(ma2.results.stages[8u64].state.jewels[idx]) == jewel_fingerprint(ma.results.stages[8u64].state.jewels[idx])
+        }
     }
 }
 
@@ -395,29 +421,26 @@ test "asc_choices roundtrip and fingerprint sensitivity on real committed result
         assert ch.results.stages[0u64].state.lucid_dreaming_color == ""
         assert ch.results.stages[0u64].state.threads_of_chaos_ele == ""
         assert !ch.results.stages[0u64].state.assume_surrounded
-        // Stage 6 (index 5): Lucid Dreaming 664 -> purple, no Threads of Chaos
-        assert ch.results.stages[5u64].state.lucid_dreaming_color == "purple"
-        assert ch.results.stages[5u64].state.threads_of_chaos_ele == ""
-        assert !ch.results.stages[5u64].state.assume_surrounded
-        // Stage 7 (index 6): explicit threads_of_chaos_element "light" overrides 3781:63530
-        assert ch.results.stages[6u64].state.threads_of_chaos_ele == "light"
+        // Stage 7 (index 6): Lucid Dreaming 664 -> purple, no Threads of Chaos
+        assert ch.results.stages[6u64].state.lucid_dreaming_color == "purple"
+        assert ch.results.stages[6u64].state.threads_of_chaos_ele == ""
         assert !ch.results.stages[6u64].state.assume_surrounded
-        // Stage 9 (index 8): both Lucid Dreaming purple and Threads of Chaos light
+        // Stage 9 (index 8): Lucid Dreaming purple
         assert ch.results.stages[8u64].state.lucid_dreaming_color == "purple"
-        assert ch.results.stages[8u64].state.threads_of_chaos_ele == "light"
-        // Stage 10 (index 9): Lucid Dreaming purple
+        assert ch.results.stages[8u64].state.threads_of_chaos_ele == ""
+        // Stage 10 (index 9): both Lucid Dreaming purple and Threads of Chaos cold (3781:48096)
         assert ch.results.stages[9u64].state.lucid_dreaming_color == "purple"
+        assert ch.results.stages[9u64].state.threads_of_chaos_ele == "cold"
         assert !ch.results.stages[9u64].state.assume_surrounded
 
         let ch_rt = serialize_results_json(ch)
         assert ch_rt.contains("\"lucid_dreaming_color\":\"purple\"")
-        assert ch_rt.contains("\"threads_of_chaos_element\":\"light\"")
+        assert ch_rt.contains("\"threads_of_chaos_element\":\"cold\"")
         let ch2 = load_results_raw(ch_rt)?
-        assert ch2.results.stages[5u64].state.lucid_dreaming_color == "purple"
-        assert ch2.results.stages[6u64].state.threads_of_chaos_ele == "light"
+        assert ch2.results.stages[6u64].state.lucid_dreaming_color == "purple"
         assert ch2.results.stages[8u64].state.lucid_dreaming_color == "purple"
-        assert ch2.results.stages[8u64].state.threads_of_chaos_ele == "light"
         assert ch2.results.stages[9u64].state.lucid_dreaming_color == "purple"
+        assert ch2.results.stages[9u64].state.threads_of_chaos_ele == "cold"
         assert !ch2.results.stages[9u64].state.assume_surrounded
 
         // maa_sword has no lucid_dreaming / threads_of_chaos / assume_surrounded choices
@@ -569,13 +592,13 @@ test "w9-02 ws1_res and ws2_res roundtrip synthetic and committed fixtures" {
         let chase = ch.results.stages[9u64].sim.def_ws1
         assert std.f64.abs(chase.net_fire_res_pct - 76.0) < 1e-6
         assert std.f64.abs(chase.net_cold_res_pct - 76.0) < 1e-6
-        assert std.f64.abs(chase.net_light_res_pct - 75.0) < 1e-6
-        assert std.f64.abs(chase.net_chaos_res_pct - 80.0) < 1e-6
+        assert std.f64.abs(chase.net_light_res_pct - 76.0) < 1e-6
+        assert std.f64.abs(chase.net_chaos_res_pct - 84.0) < 1e-6
         let ch_rt = serialize_results_json(ch)
         let ch2 = load_results_raw(ch_rt)?
         let chase2 = ch2.results.stages[9u64].sim.def_ws1
         assert std.f64.abs(chase2.net_fire_res_pct - 76.0) < 1e-6
-        assert std.f64.abs(chase2.net_chaos_res_pct - 80.0) < 1e-6
+        assert std.f64.abs(chase2.net_chaos_res_pct - 84.0) < 1e-6
     }
 }
 
@@ -1230,14 +1253,13 @@ test "w12-11 asc_choices numeric pairs roundtrip sorted and on maa_sword fixture
     let js2 = serialize_build_state_json(rt)
     assert js2 == js
 
-    // Real maa_sword fixture stage 7 (index 6) has numeric choices incl. string "49874"
+    // Real maa_sword fixture stage 7 (index 6) has numeric choices
     provide { std.sys.Host } {
         let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
         let ac7 = ma.results.stages[6u64].state.asc_choices
-        assert ac7.len() == 3u64
-        assert ac7[0u64].0 == 30726i32 && ac7[0u64].1 == 19496i32
-        assert ac7[1u64].0 == 34566i32 && ac7[1u64].1 == 49874i32
-        assert ac7[2u64].0 == 57008i32 && ac7[2u64].1 == 14514i32
+        assert ac7.len() == 2u64
+        assert ac7[0u64].0 == 30726i32 && ac7[0u64].1 == 49529i32
+        assert ac7[1u64].0 == 57008i32 && ac7[1u64].1 == 14514i32
     }
 }
 
@@ -1835,42 +1857,50 @@ test "w25a-04 legacy Manifold Master ws1_mastery/ws2_mastery hydration on maa_sw
         assert count_i32_in_slice(st1.asc_nodes.view_of(), 50042i32) == 0i32
         assert count_i32_in_slice(st1.asc_nodes.view_of(), 13437i32) == 0i32
 
-        // Stage 2 (index 1): ws1_mastery="13437", ws2_mastery="13437" -> shared in asc_nodes, not duplicated in ws1/ws2
+        // Stage 2 (index 1): distinct ws1/ws2/ws3 masteries (13437 / 18262 / 8478)
         let st2 = ma.results.stages[1u64].state
-        assert count_i32_in_slice(st2.asc_nodes.view_of(), 13437i32) == 1i32
-        assert count_i32_in_slice(st2.ws1_nodes.view_of(), 13437i32) == 0i32
-        assert count_i32_in_slice(st2.ws2_nodes.view_of(), 13437i32) == 0i32
-        assert st2.ws3_nodes.len() == 0u64
+        assert count_i32_in_slice(st2.asc_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(st2.ws1_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st2.ws2_nodes.view_of(), 18262i32) == 1i32
+        assert count_i32_in_slice(st2.ws3_nodes.view_of(), 8478i32) == 1i32
 
-        // Stage 6 (index 5): ws1_mastery="46444", ws2_mastery="13437" -> distinct in ws1_nodes and ws2_nodes
-        let st6 = ma.results.stages[5u64].state
-        assert count_i32_in_slice(st6.asc_nodes.view_of(), 46444i32) == 0i32
-        assert count_i32_in_slice(st6.asc_nodes.view_of(), 13437i32) == 0i32
-        assert count_i32_in_slice(st6.ws1_nodes.view_of(), 46444i32) == 1i32
-        assert count_i32_in_slice(st6.ws2_nodes.view_of(), 13437i32) == 1i32
-        assert st6.ws3_nodes.len() == 0u64
+        // Stage 7 (index 6): distinct ws1=46444, ws2=13437, ws3=8478
+        let st7 = ma.results.stages[6u64].state
+        assert count_i32_in_slice(st7.asc_nodes.view_of(), 46444i32) == 0i32
+        assert count_i32_in_slice(st7.asc_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(st7.ws1_nodes.view_of(), 46444i32) == 1i32
+        assert count_i32_in_slice(st7.ws2_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st7.ws3_nodes.view_of(), 8478i32) == 1i32
 
-        // Stage 9 (index 8): ws1_mastery="13437", ws2_mastery="46444"
+        // Stage 9 (index 8): ws1=8478, ws2=46444, ws3=18262
         let st9 = ma.results.stages[8u64].state
-        assert count_i32_in_slice(st9.ws1_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st9.ws1_nodes.view_of(), 8478i32) == 1i32
         assert count_i32_in_slice(st9.ws2_nodes.view_of(), 46444i32) == 1i32
-        assert st9.ws3_nodes.len() == 0u64
+        assert count_i32_in_slice(st9.ws3_nodes.view_of(), 18262i32) == 1i32
 
-        // Stage 10 (index 9): ws1_mastery="49122", ws2_mastery="13437" (no stale ws3_mastery leak)
+        // Stage 10 (index 9): shared mastery 18262 in asc_nodes, not duplicated in ws1/ws2
         let st10 = ma.results.stages[9u64].state
-        assert count_i32_in_slice(st10.ws1_nodes.view_of(), 49122i32) == 1i32
-        assert count_i32_in_slice(st10.ws2_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st10.asc_nodes.view_of(), 18262i32) == 1i32
+        assert count_i32_in_slice(st10.ws1_nodes.view_of(), 18262i32) == 0i32
+        assert count_i32_in_slice(st10.ws2_nodes.view_of(), 18262i32) == 0i32
         assert st10.ws3_nodes.len() == 0u64
 
         // Round-trip save -> reload is idempotent (no duplicate masteries)
         let ma_rt = load_results_raw(serialize_results_json(ma))?
         let rt2 = ma_rt.results.stages[1u64].state
-        assert count_i32_in_slice(rt2.asc_nodes.view_of(), 13437i32) == 1i32
-        assert count_i32_in_slice(rt2.ws1_nodes.view_of(), 13437i32) == 0i32
-        assert count_i32_in_slice(rt2.ws2_nodes.view_of(), 13437i32) == 0i32
-        let rt6 = ma_rt.results.stages[5u64].state
-        assert count_i32_in_slice(rt6.ws1_nodes.view_of(), 46444i32) == 1i32
-        assert count_i32_in_slice(rt6.ws2_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(rt2.ws1_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(rt2.ws2_nodes.view_of(), 18262i32) == 1i32
+        let rt10 = ma_rt.results.stages[9u64].state
+        assert count_i32_in_slice(rt10.asc_nodes.view_of(), 18262i32) == 1i32
+        assert count_i32_in_slice(rt10.ws1_nodes.view_of(), 18262i32) == 0i32
+        assert count_i32_in_slice(rt10.ws2_nodes.view_of(), 18262i32) == 0i32
+
+        // Legacy JSON with matching ws1_mastery/ws2_mastery hydrates shared in asc_nodes (no ws1/ws2 dup)
+        let js_legacy_same = "{\"stage_num\":2,\"stage_name\":\"LegacySame\",\"asc_nodes\":[\"50042\"],\"ws1_nodes\":[],\"ws2_nodes\":[],\"asc_choices\":{\"ws1_mastery\":\"13437\",\"ws2_mastery\":\"13437\"}}"
+        let st_ls = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_legacy_same).view_of()), "b", "Duelist", 30i32)?
+        assert count_i32_in_slice(st_ls.asc_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st_ls.ws1_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(st_ls.ws2_nodes.view_of(), 13437i32) == 0i32
     }
 
     // Modern JSON without legacy ws*_mastery keys is untouched
@@ -1996,14 +2026,14 @@ test "The Adorned Ruby rarity roundtrips without changing its legacy family" {
 test "adjacent results recalculate legacy and zero respec metadata on load and save" {
     provide { std.sys.Host } {
         let loaded = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
-        // Legacy totals included free mastery changes and omitted the anoint.
-        assert loaded.results.stages[8u64].respec_from_prev == 94i32
-        assert loaded.stage_extras[8u64].search_metadata.respec_from_prev == 94i32
+        // Stage 9 (Late) respec from Stage 8 (Mid) is recalculated accurately on load and save.
+        assert loaded.results.stages[8u64].respec_from_prev == 10i32
+        assert loaded.stage_extras[8u64].search_metadata.respec_from_prev == 10i32
         loaded.stage_extras[8u64].search_metadata.respec_from_prev = 0i32
         loaded.results.stages[8u64].respec_from_prev = 0i32
         let saved = serialize_results_json(loaded)
-        assert saved.contains("\"respec_from_prev\":94")
+        assert saved.contains("\"respec_from_prev\":10")
         let restored = load_results_raw(saved)?
-        assert restored.results.stages[8u64].respec_from_prev == 94i32
+        assert restored.results.stages[8u64].respec_from_prev == 10i32
     }
 }

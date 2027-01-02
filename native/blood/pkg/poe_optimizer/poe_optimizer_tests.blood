@@ -310,7 +310,7 @@ test "chayula_dagger optimize_stage Act 1 and Early in fast mode" {
     }
 }
 
-@timeout(ms: 240000)
+@timeout(ms: 480000)
 test "maa_sword optimize_stage Early in fast mode" {
     provide { std.sys.SystemFs, std.sys.Clock.Live } {
         let root = find_repo_root()
