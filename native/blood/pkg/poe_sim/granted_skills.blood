@@ -301,15 +301,17 @@ pub fn apply_granted_skills_to_defense(
     }
 }
 
-/// Apply granted-skill offensive & trigger DPS contributions for a fight summary.
+/// Apply granted-skill offensive & trigger DPS contributions for a fight summary,
+/// scaling Unbound Avatar's Elemental Damage multiplier strictly by `ele_share` in `[0, 1]`.
 /// Returns additional DPS (added cleanly on top of base timeline DPS).
-pub fn granted_skills_bonus_dps(
+pub fn granted_skills_bonus_dps_with_ele_share(
     gs: GrantedSkillsState,
     base_dps: f64,
     hits_per_s: f64,
     crit_chance: f64,
     is_boss: bool,
     target_hp: f64,
+    ele_share: f64,
 ) -> f64 {
     if base_dps <= 0.0 {
         return 0.0
@@ -318,10 +320,11 @@ pub fn granted_skills_bonus_dps(
     let cc: f64 = std.f64.clamp(crit_chance, 0.0, 1.0)
     let hps: f64 = std.f64.max(0.0, hits_per_s)
     let crit_rate: f64 = hps * cc
+    let es: f64 = std.f64.clamp(ele_share, 0.0, 1.0)
 
     // Unbound Avatar (1.0.0: 50% more Elemental Damage while Unbound).
-    if gs.has_unbound_avatar {
-        bonus = bonus + base_dps * (unbound_avatar_ele_more_mult(gs.unbound_avatar_lv) - 1.0)
+    if gs.has_unbound_avatar && es > 0.0 {
+        bonus = bonus + base_dps * es * (unbound_avatar_ele_more_mult(gs.unbound_avatar_lv) - 1.0)
     }
     // Malice: applies Critical Weakness up to 10 stacks (+0.5% base crit/stack ~ +6% DPS on non-capped crit).
     if gs.has_malice && cc < 0.95 {
@@ -411,4 +414,17 @@ pub fn granted_skills_bonus_dps(
         bonus = bonus + base_dps * 0.02
     }
     bonus
+}
+
+/// Backward-compatible wrapper: conservative default (`ele_share = 0.0`) so Unbound Avatar
+/// does not inflate Physical or Chaos DPS when callers omit elemental damage share.
+pub fn granted_skills_bonus_dps(
+    gs: GrantedSkillsState,
+    base_dps: f64,
+    hits_per_s: f64,
+    crit_chance: f64,
+    is_boss: bool,
+    target_hp: f64,
+) -> f64 {
+    granted_skills_bonus_dps_with_ele_share(gs, base_dps, hits_per_s, crit_chance, is_boss, target_hp, 0.0)
 }
