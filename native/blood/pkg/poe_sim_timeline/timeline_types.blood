@@ -458,6 +458,7 @@ pub struct UtilitySkillState {
     pub ws3_engage_parried: bool,
     pub next_engage_t: f64,
     pub parried_until: f64,
+    pub boosts: Boosts = Boosts {},
     pub primary_req_fc: i32,
     pub primary_attack: bool = false,
     pub has_charge_regulation: bool,

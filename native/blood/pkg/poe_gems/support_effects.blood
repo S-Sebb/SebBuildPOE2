@@ -199,8 +199,11 @@ pub struct SupportMechParams {
     pub embitter: bool = false,
     pub slam_aftershock_chance: f64 = 0.0,
     pub ancestral_call_s: f64 = 0.0,
+    pub ancestral_call_more: f64 = 0.0,
     pub ancestral_slam_s: f64 = 0.0,
     pub double_ancestral_boost: bool = false,
+    pub vampiric_interval_s: f64 = 0.0,
+    pub ancestral_advantage: bool = false,
     pub perfect_timing_more: f64 = 0.0,
     pub chunks_on_slice_chance: f64 = 0.0,
     pub aftershock_more_dmg: f64 = 1.0,
@@ -507,8 +510,16 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.slam_aftershock_chance = val / 100.0
         } else if key == "ancestral_call_spirit_strike_interval_ms" {
             mech.ancestral_call_s = val / 1000.0
+        } else if key == "support_ancestral_call_damage_+%_final" {
+            // Ahuana's Aid Boosts every use.
+            mech.ancestral_call_s = 0.001
+            mech.ancestral_call_more = val / 100.0
         } else if key == "ancestral_slam_interval_duration" {
             mech.ancestral_slam_s = val / 1000.0
+        } else if key == "support_vampiric_strikes_empower_after_x_ms" {
+            mech.vampiric_interval_s = val / 1000.0
+        } else if key == "ancestral_advantage_ancestrally_boost_next_X_attacks_on_consuming_parried" {
+            mech.ancestral_advantage = val > 0.0
         } else if key == "support_window_of_opportunity_perfect_timing_damage_+%_final" {
             mech.perfect_timing_more = val / 100.0
         } else if key == "support_%_chance_trigger_flesh_chunks_on_slice" {

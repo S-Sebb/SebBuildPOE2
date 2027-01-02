@@ -206,8 +206,11 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 assert !ok && sim.legality_errors.len() == 1u64
                 assert sim.legality_errors[0u64].contains("Stellar Amulet ilvl 24 below base/affix minimum 25")
             } else if stg.stage_num >= 5i32 && stg.stage_num <= 8i32 {
-                assert !ok && sim.legality_errors.len() == (if stg.stage_num == 8i32 { 4u64 } else { 3u64 })
+                // Vampiric Boosts Leech enough on packs in Acts 5 and 6, not on a boss.
+                let packs_sustain = stg.stage_num <= 6i32
+                assert !ok && sim.legality_errors.len() == (if packs_sustain { 1u64 } else if stg.stage_num == 8i32 { 4u64 } else { 3u64 })
                 assert sim.legality_errors[0u64] == "Boss timeline fails life/self-drain sustain"
+                if packs_sustain { continue }
                 assert sim.legality_errors[1u64] == "Clear timeline fails life/self-drain sustain"
                 assert sim.legality_errors[2u64] == "Expedition timeline fails life/self-drain sustain"
                 if stg.stage_num == 8i32 {
@@ -7853,16 +7856,18 @@ test "regular support host gates and expected hit throughput" {
         assert cold.post_mit[2u64] > bare.post_mit[2u64]
         assert cold.post_mit[0u64] == bare.post_mit[0u64]
         assert proc_support_hit(world, strike, "Aftershock II", false, false).total_post_mit == bare.total_post_mit
-        let free = proc_support_hit(world, "Shadow Assault", "", false, false)
-        for tier in ["Ancestral Call I", "Ancestral Call II"] {
-            let hit = proc_support_hit(world, "Shadow Assault", tier, false, false)
-            let interval = if tier == "Ancestral Call II" { 3.0 } else { 5.0 }
-            let uses = std.f64.ceil(interval / std.f64.max(free.attack_time_s, free.cooldown_s) - 1e-9)
-            assert std.f64.abs(hit.total_post_mit / free.total_post_mit - 1.0 - 2.0 / uses) < 1e-6
-            // Eviscerate has HasUsageCondition (Eviscerate.txt:248).
-            assert proc_support_hit(world, strike, tier, false, false).total_post_mit == bare.total_post_mit
-            assert proc_support_hit(world, "Shadow Assault", tier, true, false).total_post_mit == proc_support_hit(world, "Shadow Assault", "", true, false).total_post_mit
-            assert proc_support_hit(world, strike, tier, true, false).total_post_mit == boss.total_post_mit
+        // Two Echoes at half damage each, also on a boss. Ahuana's Aid has them on every use,
+        // for 50% less damage.
+        for on_boss in [false, true] {
+            let free = proc_support_hit(world, "Shadow Assault", "", on_boss, false)
+            for (tier, interval) in [("Ancestral Call I", 5.0f64), ("Ancestral Call II", 3.0f64)] {
+                let hit = proc_support_hit(world, "Shadow Assault", tier, on_boss, false)
+                let uses = std.f64.ceil(interval / std.f64.max(free.attack_time_s, free.cooldown_s) - 1e-9)
+                assert std.f64.abs(hit.total_post_mit / free.total_post_mit - 1.0 - 1.0 / uses) < 1e-6
+                // Eviscerate has HasUsageCondition (Eviscerate.txt:248).
+                let plain = proc_support_hit(world, strike, "", on_boss, false)
+                assert proc_support_hit(world, strike, tier, on_boss, false).total_post_mit == plain.total_post_mit
+            }
         }
         for tier in ["Dismember I", "Dismember II"] {
             assert proc_support_hit(world, strike, tier, false, false).total_post_mit > bare.total_post_mit

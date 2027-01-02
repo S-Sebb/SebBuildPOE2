@@ -979,6 +979,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // Vruuns_Inevitability.txt:58-87,125-130. Only other melee
         // attacks build Combo. A use cannot feed its own next attack.
         if uses.cadence_uses > 0i32 { note_use(mut st.cadence, t, uses) }
+        st.util.boosts.take(t)
         // The next hit no longer meets the armour this use consumed.
         if hit.consumes_broken_armour { st.armour_broken_until = t }
         if hit.consumed_freezes > 0.0 {
@@ -1624,6 +1625,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if is_attack && is_melee && !is_herald && !no_damage && h_tot > 0.0 {
             credit_other_melee(mut st, cfg, cfg.primary_combo_slot, t, eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
         }
+        if is_attack && !no_damage { st.util.boosts.hit(t, eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)) }
         // Record elemental skill usage for Rising Tempest
         if hit.ele_mask != 0u8 {
             record_recent_ele_skill(mut st, hit.ele_mask, t)
@@ -2664,6 +2666,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 session.end_festering_wounds(t_next)
                 st.boss_spawn_t = t_next
                 st.util.parried_until = -1.0
+                st.util.boosts.intimidated_until = -1.0
             }
         }
 

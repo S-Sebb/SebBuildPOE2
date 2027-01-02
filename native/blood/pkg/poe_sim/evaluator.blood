@@ -107,7 +107,7 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_PARRIED_MAGNITUDE_INC, sebbuild.poe_types.STAT_PARRIED_MAGNITUDE_INC)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_PARRIED_DURATION_INC, sebbuild.poe_types.STAT_PARRIED_DURATION_INC)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_PARRIED_EXTRA_S, sebbuild.poe_types.STAT_PARRIED_EXTRA_S)
+    for sid in sebbuild.poe_types.STAT_PARRIED_EXTRA_S..=sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S { push_ex_delta(mut deltas, raw_block, sid, sid) }
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_FOCUS_ES_PCT, sebbuild.poe_types.STAT_FOCUS_ES_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH, sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT)
@@ -2102,6 +2102,9 @@ pub struct SupportFoldMeta {
     pub poison_chance_pct: f64 = 0.0,
     pub phys_life_leech_pct: f64 = 0.0,
     pub silas_hunger: bool = false,
+    pub strike: bool = false,
+    pub slam: bool = false,
+    pub vampiric_interval_s: f64 = 0.0,
     pub phys_mana_leech_pct: f64 = 0.0,
     pub life_leech_persist_at_full_life: bool = false,
     pub cost_mult: f64 = 1.0,
@@ -2308,6 +2311,14 @@ priv fn resolve_skill_and_supports_with_proj(
     let is_sp: bool = spec.is_spell && !spec.is_attack
     let is_proj: bool = spec.is_projectile && proj_active
 
+    // Keywords.txt:1821-1833, 7820-7828: two Echoes of a Strike at half damage each, unless it
+    // has a usage condition. Other skills get 30% more damage.
+    if is_atk {
+        meta.strike = is_skill_strike(world, spec)
+        meta.slam = is_skill_slam(world, spec)
+        if !meta.strike { meta.attack_procs.ancestral_more = 0.30 }
+        else if !skill_has_usage_condition(world, spec) { meta.attack_procs.ancestral_echoes = 1.0 }
+    }
     for sn in eq.supports.view_of() {
         let sn_low = sebbuild.poe_types.norm_key(sn)
         fold_use_support(mut meta.use_supports, sn_low)
@@ -2388,6 +2399,9 @@ priv fn resolve_skill_and_supports_with_proj(
                         // Python #133 assumes 65% successful releases with the narrower window.
                         se.more_damage = se.more_damage * (1.0 + 0.65 * mp.perfect_timing_more)
                     }
+                    if mp.vampiric_interval_s > 0.0 && meta.strike && eq.triggered_by.is_empty() {
+                        meta.vampiric_interval_s = mp.vampiric_interval_s
+                    }
                     // supports_1.0.1.json:722,1825,13162,17659. Check the actual
                     // link as well as GGPK exclusions (including CannotSpiritStrike).
                     if (mp.slam_aftershock_chance > 0.0 || mp.ancestral_slam_s > 0.0
@@ -2398,11 +2412,12 @@ priv fn resolve_skill_and_supports_with_proj(
                             meta.attack_procs.aftershock_chance = mp.slam_aftershock_chance
                         }
                         if mp.ancestral_slam_s > 0.0 && has_skill_type_tag(world, spec, "Slam") {
-                            meta.attack_procs.slam_interval_s = mp.ancestral_slam_s
-                            meta.attack_procs.slam_more = if mp.double_ancestral_boost { 0.60 } else { 0.30 }
+                            meta.attack_procs.ancestral_interval_s = mp.ancestral_slam_s
+                            if mp.double_ancestral_boost { meta.attack_procs.ancestral_more = 0.60 }
                         }
-                        if mp.ancestral_call_s > 0.0 && !is_boss && has_skill_type_tag(world, spec, "Strike") {
-                            meta.attack_procs.strike_interval_s = mp.ancestral_call_s
+                        if mp.ancestral_call_s > 0.0 && has_skill_type_tag(world, spec, "Strike") {
+                            meta.attack_procs.ancestral_interval_s = mp.ancestral_call_s
+                            se.more_damage = se.more_damage * (1.0 + mp.ancestral_call_more)
                         }
                         // Eviscerate.txt:248 and Rending_Dash.txt:545 slice on kill.
                         // An ordinary hit is neither a slice nor a Wind Blade activation.
@@ -4504,6 +4519,7 @@ pub struct TimelineRunFlags {
     pub gear_extra_fc_pct: f64 = 0.0,
     pub engage_extra_fc_pct: f64 = 0.0,
     pub parried_s: f64 = 2.0,
+    pub ancestral_advantage: bool = false,
     pub parried_more: f64 = 0.5,
     pub blink_cd_s: f64 = 0.0,
     pub has_rending_dash: bool = false,
@@ -5030,6 +5046,7 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_atziri_loss_pct: f64 = 0.0
         let sup_has_eternal_mark: bool = false
         let sup_extra_fc_pct: f64 = 0.0
+        let sup_ancestral_advantage = false
         let sup_extra_charge_pct: f64 = 0.0
         let sup_random_charge_pct: f64 = 0.0
         let sup_has_brutality_no_ele: bool = false
@@ -5188,6 +5205,7 @@ priv fn scan_timeline_run_flags_for_ws(
                         if mp.lose_max_life_mana_es_pct_on_use > 0.0 {
                             sup_atziri_loss_pct = std.f64.max(sup_atziri_loss_pct, mp.lose_max_life_mana_es_pct_on_use)
                         }
+                        if mp.ancestral_advantage { sup_ancestral_advantage = true }
                         sup_rem_pickup = sup_rem_pickup + mp.remnant_pickup_inc
                         if mp.remnant_delay_s > 0.0 {
                             // Delayed remnant supports (e.g. Remnant Resonance 5.0s, Remnant Potency III 3.0s)
@@ -5568,6 +5586,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.vruun
             rf.engage_swaps_weapon = is_ws3_engage_swap && ws != 3u8
             rf.engage_parry_capable = oh_greentusk
+            rf.ancestral_advantage = sup_ancestral_advantage
             rf.engage_keeps_parried = mh_greentusk
             // Engage.txt:688 (Ferocity), Keywords.txt:2568-2580 (Resonance).
             let eng_ws = if is_ws3_engage_swap { 3u8 } else { ws }
@@ -6067,7 +6086,9 @@ priv fn eval_step_with_ctx(
     dyn_st.is_empowered = (st.util.empowered_left > 0i32) || (st.util.wc_chaos_empowered_left > 0i32)
     // Audit A #13: Resolved Berserk Rage effect from gem level & quality (never hardcoded 1.30).
     dyn_st.rage_effect_mult = rage_effect(ctx)
-    dyn_st.vampiric_boost = ctx.silas_cb_per_hit > 0.0
+    dyn_st.boosts_known = true
+    dyn_st.vampiric_boost = st.util.boosts.vampiric(t)
+    dyn_st.ancestral_boost = st.util.boosts.ancestral(t)
     dyn_st.frenzy_charges = st.frenzy
     if ctx.has_charge_reg && st.power_charges > 0i32 && t < st.power_until {
         dyn_st.grim_crit_inc = dyn_st.grim_crit_inc + ctx.charge_reg_crit_pct
@@ -6130,6 +6151,10 @@ priv fn eval_step_with_ctx(
     // enters once. New enemies of a pack are not credited.
     dyn_st.enemy_intimidated = t < st.util.intimidate_until - 1e-9
         || (ctx.tpl.has_her_declaration && ctx.is_boss && t < st.boss_spawn_t + 4.0)
+    if t < st.util.boosts.intimidated_until - 1e-9 {
+        dyn_st.enemy_intimidated = true
+        dyn_st.intimidate_effect = st.util.boosts.intimidate_effect
+    }
     if sebbuild.poe_sim_timeline.target_is_parried(st, t) {
         dyn_st.parried_more = st.util.parried_more
         // A Parried enemy cannot Evade Attacks.
@@ -6367,14 +6392,16 @@ priv fn eval_step_with_ctx(
     } else {
         0.0
     }
-    let true_ll_amt: f64 = ll_elig_ext * ctx.eff_ll_pct + h_tot_post * spell_ll_frac
+    // A Vampiric Boost Leeches 30% of Physical damage. Silas' Hunger already has it in eff_ll_pct.
+    let use_ll_pct = ctx.eff_ll_pct + (if dyn_st.vampiric_boost && !st.util.boosts.always_vampiric { 0.30 } else { 0.0 })
+    let true_ll_amt: f64 = ll_elig_ext * use_ll_pct + h_tot_post * spell_ll_frac
     if true_ll_amt > 0.0 {
         if spell_ll_frac > 0.0 && h_tot_post > 0.0 {
             out.life_leech_elig_override = h_tot_post
             out.eff_ll_pct = true_ll_amt / h_tot_post
         } else if ll_elig_ext > 0.0 {
             out.life_leech_elig_override = ll_elig_ext
-            out.eff_ll_pct = ctx.eff_ll_pct
+            out.eff_ll_pct = use_ll_pct
         } else {
             out.eff_ll_pct = 0.0
         }
@@ -8073,6 +8100,7 @@ priv fn run_template_timeline_impl(
     let util = build_utility_state(rflags, is_boss, base_hb.total_post_mit, base_hb.attack_time_s, skill_dur_mult)
     configure_despair(mut util, rflags.despair, enemy.level, scenario)
     util.primary_attack = tpl.is_attack
+    if tpl.is_attack { util.boosts = main_attack_boosts(sup_meta, ws_stats, rflags.ancestral_advantage) }
     if sk_low == "eviscerate" {
         util.primary_req_fc = 1i32
     }
@@ -8998,6 +9026,28 @@ priv fn build_engage_own_metrics(
         eng_tpl.effective_gem_lv,
         linked_impale(eng_eq, eng_ws_stats, hb.physical_contact),
     )
+}
+
+priv fn main_attack_boosts(
+    meta: SupportFoldMeta, ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, advantage: bool,
+) -> sebbuild.poe_sim_timeline.Boosts {
+    let s = ws_stats.stats
+    let (from_tree, from_item) = (s.get(sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_S), s.get(sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_ITEM_S))
+    sebbuild.poe_sim_timeline.Boosts {
+        vampiric_support_s: meta.vampiric_interval_s,
+        vampiric_strikes_s: if from_tree > 0.0 && from_item > 0.0 { std.f64.min(from_tree, from_item) } else { from_tree + from_item },
+        ancestral_support_s: meta.attack_procs.ancestral_interval_s,
+        ancestral_strikes_s: s.get(sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S),
+        advantage: advantage,
+        always_vampiric: meta.silas_hunger,
+        strike: meta.strike,
+        slam: meta.slam,
+        area_pct: s.get(sebbuild.poe_types.STAT_BOOSTED_AOE_INC),
+        ancestral_area_pct: s.get(sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT),
+        intimidate_chance: std.f64.min(1.0, s.get(sebbuild.poe_types.STAT_BOOSTED_INTIMIDATE_CHANCE) / 100.0),
+        intimidate_effect: 1.0 + s.get(sebbuild.poe_types.STAT_BOOSTED_INTIMIDATE_EFFECT) / 100.0,
+        onslaught_s: s.get(sebbuild.poe_types.STAT_BOOSTED_KILL_ONSLAUGHT_S),
+    }
 }
 
 // Keywords.txt:4144-4152: 50% more Attack damage for 2 seconds, by whoever inflicts it.

@@ -94,9 +94,10 @@ pub fn EnemyDefenseProfile.default_clear(level: i32) -> EnemyDefenseProfile {
 @derive(Copy, Eq)
 pub struct AttackProcs {
     pub aftershock_chance: f64 = 0.0,
-    pub strike_interval_s: f64 = 0.0,
-    pub slam_interval_s: f64 = 0.0,
-    pub slam_more: f64 = 0.0,
+    // What an Ancestral Boost does to this attack, and how often its support gives one.
+    pub ancestral_interval_s: f64 = 0.0,
+    pub ancestral_echoes: f64 = 0.0,
+    pub ancestral_more: f64 = 0.0,
     pub chunks_on_slice: f64 = 0.0,
 }
 
@@ -648,6 +649,8 @@ pub struct SkillHitTemplate {
     pub inc_phys_per_10_rage: f64,
     pub fire_dmg_pct_per_rage: f64,
     pub inc_empowered_sum: f64,
+    pub inc_boosted: f64 = 0.0,
+    pub inc_ancestral: f64 = 0.0,
     pub inc_dmg_vs_broken_armour: f64 = 0.0,
     // Percent against Ignited, Chilled, Shocked and, for Attacks, Bleeding enemies.
     pub inc_vs_ailment: [f64; 4] = [0.0; 4],
@@ -2505,6 +2508,8 @@ pub fn build_skill_hit_template_with_opts(
         inc_phys_per_10_rage: opts.inc_phys_per_10_rage + sb.get(sebbuild.poe_types.STAT_INC_PHYS_PER_10_RAGE),
         fire_dmg_pct_per_rage: opts.fire_dmg_pct_per_rage + sb.get(sebbuild.poe_types.STAT_FIRE_DMG_PCT_PER_RAGE),
         inc_empowered_sum: opts.inc_empowered_sum + sb.get(sebbuild.poe_types.STAT_INC_EMPOWERED),
+        inc_boosted: sb.get(sebbuild.poe_types.STAT_BOOSTED_DMG_INC),
+        inc_ancestral: if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ANCESTRAL_BOOST_DMG_INC) } else { 0.0 },
         inc_dmg_maimed: opts.inc_dmg_maimed + sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_MAIMED),
         inc_dmg_vs_broken_armour: sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_BROKEN_ARMOUR),
         inc_vs_ailment: [

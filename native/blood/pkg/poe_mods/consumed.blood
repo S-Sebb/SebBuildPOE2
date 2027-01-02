@@ -364,6 +364,16 @@ fn passive_rows() -> Vec<StatRow> {
         glob("shield_armour_evasion_energy_shield_+%", sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT),
         glob("parried_magnitude_+%", sebbuild.poe_types.STAT_PARRIED_MAGNITUDE_INC), glob("parry_skill_effect_duration_+%", sebbuild.poe_types.STAT_PARRIED_DURATION_INC),
         scaled("parry_duration_ms_+", sebbuild.poe_types.STAT_PARRIED_EXTRA_S, 0.001),
+        glob("boosted_skills_damage_+%", sebbuild.poe_types.STAT_BOOSTED_DMG_INC), glob("boosted_skills_area_of_effect_+%", sebbuild.poe_types.STAT_BOOSTED_AOE_INC),
+        glob("boosted_skills_%_chance_to_intimidate_on_hit", sebbuild.poe_types.STAT_BOOSTED_INTIMIDATE_CHANCE),
+        glob("effect_of_initimidate_applied_by_boosted_skills_+%", sebbuild.poe_types.STAT_BOOSTED_INTIMIDATE_EFFECT),
+        scaled("boosted_skills_grant_onslaught_on_killing_blow_for_x_ms", sebbuild.poe_types.STAT_BOOSTED_KILL_ONSLAUGHT_S, 0.001),
+        glob("ancestral_boosted_attack_damage_+%", sebbuild.poe_types.STAT_ANCESTRAL_BOOST_DMG_INC),
+        scaled("ascendancy_master_at_arms_strikes_are_vampirically_boosted_once_every_x_ms", sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_S, 0.001),
+        scaled("assassin_coin_mod_strikes_are_vampirically_boosted_once_every_6_sec", sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_ITEM_S, 6.0),
+        scaled("local_weapon_implicit_strikes_are_vampirically_boosted_once_every_x_ms", sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_ITEM_S, 0.001),
+        scaled("ascendancy_master_at_arms_strikes_are_ancestral_boosted_once_every_x_ms", sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S, 0.001),
+        scaled("local_weapon_implicit_strikes_are_ancestral_boosted_once_every_x_ms", sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S, 0.001),
     ]
 }
 

@@ -1488,6 +1488,7 @@ pub fn step_utility_casts_session(
         {
             st.engage_uses = st.engage_uses + 1i32
             st.util.engage_moved_m = 0.0
+            st.util.boosts.take_strike(t)
             if st.util.engage_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
             st.util.engage_zerphi = 0.0
             if st.util.engage_meginord { st.meginord_glory = 0.0 }
@@ -1557,6 +1558,7 @@ pub fn step_utility_casts_session(
                 st.util.engage_hit_acc = st.util.engage_hit_acc - 1.0
                 st.util.ws3_engage_parried = true
                 st.util.parried_until = t + st.util.parried_s
+                if st.util.engage_keeps_parried && st.util.engage_dual_wield { st.util.boosts.parried_consumed(t) }
                 if can_gen_fc {
                     let _ = gain_direct_frenzy(mut st, engage_charges(st.util), cfg.max_fc, st.util.base_extra_fc_pct + st.util.engage_extra_fc_pct)
                 }

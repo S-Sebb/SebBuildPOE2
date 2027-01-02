@@ -816,6 +816,7 @@ fn apply_heralds_from_query(
         recover_kill(cfg, mut session, t_led, st.packs_killed - 1i32)
     }
     st.note_kill(t_led, st.target_bleeds)
+    st.util.boosts.killed(t_led)
     // Blade_of_Night.txt:48-55,128-159,486-492.
     if grasp_exp_dmg > 0.0 && cfg.replay.size() > 0i32 {
         let _ = pack_explosion(mut st, cfg, mut session, t_led, grasp_exp_dmg, 1.8 * live_replay(st, cfg, t_led).radius_scale)
@@ -1161,6 +1162,7 @@ fn apply_heralds_from_query(
     if match st.scenario { .Clear => true, _ => false } {
         st.util.shocked_ground_until = -1.0
         st.util.intimidate_until = -1.0
+        st.util.boosts.intimidated_until = -1.0
         st.util.fate_link_until = -1.0
     }
     // Dread Longsword (`Two_Hand_Swords.txt:248-254`, `Keywords.txt:2730-2733`):

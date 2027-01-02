@@ -71,6 +71,8 @@ pub struct HitDynState {
     pub attrition_more: f64,
     pub ambush_more: f64,
     pub ancestral_boost: bool,
+    pub boosts_known: bool = false,        // a replay says which uses are Boosted
+    pub intimidate_effect: f64 = 1.0,
     pub extracted_impale_phys: f64,
     pub cannot_be_evaded: bool,
     pub molten_gold_active: bool,
@@ -243,20 +245,19 @@ priv fn aof_proc_fire_mult(
     base_m * cm_eff
 }
 
-// Steady cadence estimate: only the first use after the interval can
-// be boosted. Ancestral_Boost.txt:43-51 distinguishes echoes from damage.
-priv fn boosted_share(interval: f64, attack_s: f64, cooldown_s: f64) -> f64 {
-    let gap = std.f64.max(attack_s, cooldown_s)
-    if gap <= 0.0 { return 0.0 }
+// Whether this use has an Ancestral Boost. Outside a replay, the share of uses that get one
+// from the attack's own support: the first after each interval.
+priv fn ancestral_share(tpl: SkillHitTemplate, dyn_state: HitDynState, attack_s: f64) -> f64 {
+    if dyn_state.ancestral_boost { return 1.0 }
+    let interval = tpl.attack_procs.ancestral_interval_s
+    let gap = std.f64.max(attack_s, tpl.cooldown_s)
+    if dyn_state.boosts_known || interval <= 0.0 || gap <= 0.0 { return 0.0 }
     1.0 / std.f64.max(1.0, std.f64.ceil(interval / gap - 1e-9))
 }
 
 // Unleash amortized repeat multiplier applied post-mitigation so single-hit armour DR is never inflated.
-priv fn unleash_echo_mult(tpl: SkillHitTemplate, atk_time: f64) -> f64 {
-    let em: f64 = tpl.echo_hit_mult
-    if tpl.attack_procs.strike_interval_s > 0.0 && !tpl.is_boss_ctx {
-        em = em + 2.0 * boosted_share(tpl.attack_procs.strike_interval_s, atk_time, tpl.cooldown_s)
-    }
+priv fn unleash_echo_mult(tpl: SkillHitTemplate, atk_time: f64, ancestral: f64) -> f64 {
+    let em: f64 = tpl.echo_hit_mult + ancestral * tpl.attack_procs.ancestral_echoes
     if tpl.unleash_max_seals > 0i32 && tpl.is_spell {
         let seal_int_s: f64 = std.f64.max(0.05, atk_time * std.f64.max(0.10, tpl.unleash_seal_interval_cast_mult))
         let cast_gap_s: f64 = std.f64.max(atk_time, tpl.cooldown_s)
@@ -454,10 +455,8 @@ priv fn evaluate_hit_with_medved_stacks(
     let eff_moving: bool = dyn_state.moving || dyn_state.is_moving
     let eff_travel: bool = tpl.is_travel || dyn_state.is_travel
     let global_more: f64 = tpl.base_global_more * dyn_state.attrition_more * dyn_state.ambush_more
-    if tpl.attack_procs.slam_interval_s > 0.0 {
-        let share = if dyn_state.ancestral_boost { 1.0 } else { boosted_share(tpl.attack_procs.slam_interval_s, atk_time, tpl.cooldown_s) }
-        global_more = global_more * (1.0 + share * tpl.attack_procs.slam_more)
-    }
+    let ancestral = ancestral_share(tpl, dyn_state, atk_time)
+    global_more = global_more * (1.0 + ancestral * tpl.attack_procs.ancestral_more)
     if dyn_state.enemy_low_life { global_more = global_more * tpl.more_vs_low_life }
     if dyn_state.self_low_life { global_more = global_more * tpl.more_on_low_life }
     if tpl.dauntless_cap > 0.0 {
@@ -635,6 +634,8 @@ priv fn evaluate_hit_with_medved_stacks(
     let dyn_g_inc: f64 = (
         dyn_state.bonus_inc_dmg_pct
         + (if is_empowered { tpl.inc_empowered_sum } else { 0.0 })
+        + (if dyn_state.vampiric_boost || dyn_state.ancestral_boost { tpl.inc_boosted } else { 0.0 })
+        + (if dyn_state.ancestral_boost { tpl.inc_ancestral } else { 0.0 })
         + (if eff_moving { tpl.inc_atk_moving } else { 0.0 })
         + (if dyn_state.enemy_maimed { tpl.inc_dmg_maimed } else { 0.0 })
         + (if dyn_state.enemy_armour_broken { tpl.inc_dmg_vs_broken_armour } else { 0.0 })
@@ -674,7 +675,7 @@ priv fn evaluate_hit_with_medved_stacks(
     } else {
         0.0
     }
-    let intimidate_inc: f64 = if dyn_state.enemy_intimidated || tpl.presence_intimidate { 0.10 } else { 0.0 }
+    let intimidate_inc: f64 = if dyn_state.enemy_intimidated || tpl.presence_intimidate { 0.10 * dyn_state.intimidate_effect } else { 0.0 }
     let shock_inc: f64 = scale_shock_inc(tpl, std.f64.max(0.0, dyn_state.enemy_shocked_mult - 1.0))
     let cursed_inc: f64 = if dyn_state.enemy_cursed && tpl.cursed_enemies_inc_dmg_taken > 0.0 {
         tpl.cursed_enemies_inc_dmg_taken / 100.0
@@ -721,7 +722,7 @@ priv fn evaluate_hit_with_medved_stacks(
     let pdr_delta: f64 = (if tpl.has_styrns_ferocity && tpl.is_attack && tpl.has_shield { -0.15 } else { 0.0 })
         + tpl.enemy_pdr_delta_pct / 100.0
     // More damage taken counts after every defence, like another hit of the same size.
-    let eff_echo_mult: f64 = unleash_echo_mult(tpl, atk_time) * (if tpl.is_attack { 1.0 + dyn_state.parried_more } else { 1.0 })
+    let eff_echo_mult: f64 = unleash_echo_mult(tpl, atk_time, ancestral) * (if tpl.is_attack { 1.0 + dyn_state.parried_more } else { 1.0 })
     let defy_lk_w: f64 = if dyn_state.all_damage_lucky {
         1.0
     } else if tpl.lucky_hits_while_surrounded && surrounded {
@@ -1138,7 +1139,7 @@ pub fn evaluate_step_hit(
         }
         let eff_mon_armour: f64 = std.f64.max(0.0, tpl.enemy_armour - std.f64.max(0.0, step_mods.enemy_armour_reduction_flat))
         let phys_taken_m: f64 = std.f64.max(0.0, enemy_taken_mult + phys_t_inc)
-        let em_pp: f64 = unleash_echo_mult(tpl, base_hit.attack_time_s)
+        let em_pp: f64 = unleash_echo_mult(tpl, base_hit.attack_time_s, 0.0)
         let pdr_base_delta: f64 = (if tpl.has_styrns_ferocity && tpl.is_attack && tpl.has_shield { -0.15 } else { 0.0 })
             + tpl.enemy_pdr_delta_pct / 100.0
         if h_pre_p != 0.0 || ext_imp != 0.0 {
