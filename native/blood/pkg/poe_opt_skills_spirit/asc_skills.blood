@@ -2474,47 +2474,6 @@ priv fn has_any_ws_potential_dual_wield(
     false
 }
 
-/// Exact catalog-backed check for whether ANY equipped weapon set (WS1, WS2, or WS3 when
-/// Manifold Master `50042` + `Weapon3` + `Offhand3` exist) satisfies `sk`'s dual-wield
-/// and matched-pair weapon requirements using `poe_catalog.equipped_ws_weapon_profile`
-/// and `poe_catalog.skill_weapon_requirements_ok`.
-pub fn skill_dw_eligible_any_ws(
-    cat: sebbuild.poe_catalog.Catalog,
-    items: [sebbuild.poe_types.LiteralItem],
-    asc_nodes: [i32],
-    sk: sebbuild.poe_types.SkillSpec,
-    dual_wield_allowed: bool,
-) -> bool {
-    if sk.requires_dual_wield && !dual_wield_allowed {
-        return false
-    }
-    let (cls1, dw1) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, items, 1u8)
-    if (!sk.requires_dual_wield || dw1)
-        && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, cls1.view_of(), dw1)
-    {
-        return true
-    }
-    let (has_mh2, has_oh2) = has_ws_slot_presence(items, 2u8)
-    if has_mh2 || has_oh2 {
-        let (cls2, dw2) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, items, 2u8)
-        if (!sk.requires_dual_wield || dw2)
-            && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, cls2.view_of(), dw2)
-        {
-            return true
-        }
-    }
-    let (has_mh3, has_oh3) = has_ws_slot_presence(items, 3u8)
-    if contains_i32(asc_nodes, 50042i32) && has_mh3 && (!sk.requires_dual_wield || has_oh3) {
-        let (cls3, dw3) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, items, 3u8)
-        if (!sk.requires_dual_wield || dw3)
-            && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, cls3.view_of(), dw3)
-        {
-            return true
-        }
-    }
-    false
-}
-
 priv fn has_manifold_master_and_ws3(state: sebbuild.poe_types.BuildState) -> bool {
     if !contains_i32(state.asc_nodes.view_of(), 50042i32) {
         return false

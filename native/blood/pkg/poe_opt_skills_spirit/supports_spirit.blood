@@ -1928,29 +1928,6 @@ pub fn rebalance_lineage_supports(
 // 5. Unified Spirit & persistent support optimizer (FIX W21!)
 // ---------------------------------------------------------------------------
 
-priv fn make_spirit_eq(
-    sk: sebbuild.poe_types.SkillSpec,
-    stage: sebbuild.poe_types.StageSpec,
-    ws_mask: u8,
-    ctx: SpiritOptContext,
-) -> sebbuild.poe_types.EquippedSkill {
-    let role: str = if sk.is_herald { "herald" } else if sk.is_banner { "banner" } else { "spirit" }
-    let lv = max_attr_fitting_gem_lv(sk, stage, ctx.avs, ctx.avd, ctx.avi, false, false)
-    sebbuild.poe_types.EquippedSkill {
-        name: sk.name.clone(),
-        skill_id: sk.id,
-        gem_lv: lv,
-        quality: skill_quality_for_stage(stage, false),
-        supports: [],
-        support_ids: [],
-        enabled: true,
-        weapon_sets_mask: ws_mask,
-        role,
-        granted_by_item: false,
-        granted_by_asc: false,
-    }
-}
-
 pub fn try_make_spirit_eq_for_state(
     state: sebbuild.poe_types.BuildState,
     sk: sebbuild.poe_types.SkillSpec,
