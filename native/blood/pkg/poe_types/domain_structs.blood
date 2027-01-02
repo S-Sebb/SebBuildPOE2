@@ -290,6 +290,10 @@ pub struct LocalItemStats {
     pub spirit: f64 = 0.0,
 }
 
+// The owner's limit for all equipment, whatever could raise it (BUILD_PRINCIPLES §0). It holds
+// for a Catalyst's quality too, so lines like "+5% to Maximum Quality" do nothing.
+pub const MAX_ITEM_QUALITY: i32 = 20i32
+
 @derive(Eq)
 pub struct LiteralItem {
     pub slot: ItemSlot,
@@ -304,8 +308,6 @@ pub struct LiteralItem {
     // other quality, whatever `quality` says.
     pub catalyst: str = "",
     pub catalyst_quality: i32 = 0i32,
-    // How much of its quality a Vaal Infuser gave, on top of the item's maximum.
-    pub infused: i32 = 0i32,
     pub socket_count: i32 = 0i32,
     pub affixes: Vec<ValidatedAffix> = [],
     pub unique_lines: Vec<str> = [],

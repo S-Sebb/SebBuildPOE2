@@ -877,7 +877,7 @@ pub fn synthesize_optimal_flask_or_charm(
         .LifeFlask1 | .ManaFlask1 => false,
         _ => return out,
     }
-    let quality = if is_charm { 0i32 } else { 20i32 }
+    let quality = if is_charm { 0i32 } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
     let table_name = match slot {
         .LifeFlask1 => "Life_Flasks",
         .ManaFlask1 => "Mana_Flasks",

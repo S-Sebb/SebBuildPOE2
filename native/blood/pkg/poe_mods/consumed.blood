@@ -36,7 +36,6 @@ pub const LOCAL_STAT_ES_PCT: u16 = 24u16
 pub const LOCAL_STAT_BLOCK_PCT: u16 = 25u16
 pub const LOCAL_STAT_SPIRIT_FLAT: u16 = 26u16
 pub const LOCAL_STAT_NO_PHYS_DMG: u16 = 27u16
-pub const LOCAL_STAT_MAX_QUALITY_BONUS: u16 = 29u16
 pub const LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE: u16 = 30u16
 pub const LOCAL_STAT_ALL_ATTRS_PER_SOCKET: u16 = 31u16
 pub const LOCAL_STAT_ALL_ELE_RES_PER_SOCKET: u16 = 32u16
@@ -88,7 +87,6 @@ fn local_rows() -> Vec<StatRow> {
         here("local_armour_and_evasion_and_energy_shield_+%", LOCAL_STAT_ES_PCT),
         here("local_block_chance_+%", LOCAL_STAT_BLOCK_PCT), here("local_cannot_give_spirit", LOCAL_STAT_NO_SPIRIT),
         here("local_no_attribute_requirements", LOCAL_STAT_NO_ATTR_REQ),
-        here("local_maximum_quality_+", LOCAL_STAT_MAX_QUALITY_BONUS),
         here("local_requirements_%_to_convert_to_strength", LOCAL_REQ_TO_STR), here("local_requirements_%_to_convert_to_dexterity", LOCAL_REQ_TO_DEX),
         here("local_requirements_%_to_convert_to_intelligence", LOCAL_REQ_TO_INT),
         // Multiplied by this item's filled sockets in finalize_item.

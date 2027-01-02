@@ -695,7 +695,7 @@ pub fn build_stage_rare_item(
     } else {
         std.text.concat(stage.name, std.text.concat(" ", base_name))
     }
-    let quality = if stage.is_campaign() { 0i32 } else { 20i32 }
+    let quality = if stage.is_campaign() { 0i32 } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
     // FIX W15 Bug #2: check normalized `slot == .Amulet` (NOT fragile `"Amulet1"` string!).
     let eff_anoint_node = if is_amulet_slot(slot) { anoint_node } else { 0i32 }
     let eff_anoint_name = if is_amulet_slot(slot) { anoint_name.clone() } else { "" }

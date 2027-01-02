@@ -1485,7 +1485,7 @@ fn equipment_upgrades(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> f64 
     let n = std.num.max(it.socket_count, it.augments.len().to_i32())
     let sockets = n.to_f64() * (db.currency_prices.lookup_str("artificer's orb") ?? 0.0)
     if !it.catalyst.is_empty() {
-        return sockets + (it.catalyst_quality - it.infused).to_f64() * (db.currency_prices.lookup("${sebbuild.poe_types.norm_key(it.catalyst)} catalyst") ?? 1.0)
+        return sockets + it.catalyst_quality.to_f64() * (db.currency_prices.lookup("${sebbuild.poe_types.norm_key(it.catalyst)} catalyst") ?? 1.0)
     }
     let cls = item_class_for_item(db, it)
     let key = if it.slot == .LifeFlask1 || it.slot == .ManaFlask1 {
@@ -1496,7 +1496,7 @@ fn equipment_upgrades(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> f64 
         || cls.contains("Shield") || cls == "Bucklers" || cls == "Foci" {
         "armourer's scrap"
     } else { return sockets }
-    sockets + std.num.clamp(it.quality, 0i32, 20i32).to_f64() * (db.currency_prices.lookup_str(key) ?? 0.0)
+    sockets + std.num.clamp(it.quality, 0i32, sebbuild.poe_types.MAX_ITEM_QUALITY).to_f64() * (db.currency_prices.lookup_str(key) ?? 0.0)
 }
 
 pub fn estimate_build_total_cost_div(
@@ -1549,7 +1549,6 @@ pub fn estimate_build_total_cost_div(
             }
             let u_base: f64 = if ucost.div > u_corr { ucost.div - u_corr } else { 0.0 }
             if ucost.source == .Live { snapshot = snapshot + u_base }
-            if !is_campaign { equipment_raw += infusion_cost_div(db, item, ucost.div) }
             uniques_div = uniques_div + u_base
             special_mods_div = special_mods_div + u_corr
             let slot_tot: f64 = if slot_sock_div > 0.0 { round4(ucost.div + slot_sock_div) } else { ucost.div }
@@ -1561,7 +1560,6 @@ pub fn estimate_build_total_cost_div(
             let (r_total, r_spec) = estimate_rare_item_cost_div(db, item, tier)
             let r_base: f64 = if r_total > r_spec { r_total - r_spec } else { 0.0 }
             rare_ceiling = rare_ceiling + r_total
-            if !is_campaign { equipment_raw += infusion_cost_div(db, item, r_total) }
             rares_div = rares_div + r_base
             special_mods_div = special_mods_div + r_spec
             let slot_tot: f64 = if slot_sock_div > 0.0 { round4(r_total + slot_sock_div) } else { r_total }

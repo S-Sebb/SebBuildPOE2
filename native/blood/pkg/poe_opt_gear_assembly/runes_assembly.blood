@@ -1760,8 +1760,6 @@ priv fn ring_base_relevance_score(
             score = score + 400i32
         } else if std.text.contains(low, "all elemental resistances") {
             score = score + 350i32
-        } else if std.text.contains(low, "to maximum quality") {
-            score = score + 280i32
         } else if std.text.contains(low, "fire and cold resistances") {
             score = score + 250i32
         } else if std.text.contains(low, "to fire resistance") || std.text.contains(low, "to cold resistance") || std.text.contains(low, "to lightning resistance") {

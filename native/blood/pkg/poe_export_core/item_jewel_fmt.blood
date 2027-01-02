@@ -1992,10 +1992,6 @@ pub fn item_slot_tooltip(
         let name = loc_catalyst(it.catalyst, locale)
         parts.push(if locale == .ZhTw { "催化劑：${name}（品質 ${it.catalyst_quality}%）" } else { "Catalyst: ${name} (${it.catalyst_quality}% quality)" })
     }
-    if it.infused > 0i32 {
-        let q = if it.catalyst.is_empty() { it.quality } else { it.catalyst_quality }
-        parts.push(if locale == .ZhTw { "瓦爾灌注器：品質提升至 ${q}%（+${it.infused}%）" } else { "Vaal Infuser: up to ${q}% quality (+${it.infused}%)" })
-    }
     if !it.anoint_name.is_empty() {
         if locale == .ZhTw {
             parts.push("塗油：${dict.loc_anoint(it.anoint_name, locale)}")

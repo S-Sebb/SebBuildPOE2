@@ -37,7 +37,6 @@ struct LocalAccum {
     to_str: f64 = 0.0,
     to_dex: f64 = 0.0,
     to_int: f64 = 0.0,
-    max_quality_bonus: f64 = 0.0,
     augment_socket_override: i32 = 0i32,
     all_attrs_per_socket: f64 = 0.0,
     all_ele_res_per_socket: f64 = 0.0,
@@ -84,7 +83,6 @@ fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
     else if stat_id == LOCAL_REQ_TO_DEX { a.to_dex = a.to_dex + v }
     else if stat_id == LOCAL_REQ_TO_INT { a.to_int = a.to_int + v }
     else if stat_id == LOCAL_STAT_NO_ATTR_REQ { if v > 0.0 { a.no_attr_req = true } }
-    else if stat_id == LOCAL_STAT_MAX_QUALITY_BONUS { a.max_quality_bonus = a.max_quality_bonus + v }
     else if stat_id == LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE {
         let iv = v.to_i32()
         if iv > a.augment_socket_override { a.augment_socket_override = iv }
@@ -1023,31 +1021,16 @@ pub fn finalize_item_with(
         if !takes_catalyst(base) { fail item_err("${item.name}: no Catalyst can be applied to ${base.base_name}") }
         if catalyst_tags(item.catalyst).is_empty() { fail item_err("${item.name}: unknown Catalyst '${item.catalyst}'") }
         if is_armour && item.quality != 0i32 { fail item_err("${item.name}: a Catalyst replaces other quality") }
-        let most = max_item_quality(loc.max_quality_bonus + 10.0)
-        if item.catalyst_quality < 1i32 || item.catalyst_quality > most {
-            fail item_err("${item.name}: Catalyst quality out of range [1, ${most}]")
+        if item.catalyst_quality < 1i32 || item.catalyst_quality > sebbuild.poe_types.MAX_ITEM_QUALITY {
+            fail item_err("${item.name}: Catalyst quality out of range [1, ${sebbuild.poe_types.MAX_ITEM_QUALITY}]")
         }
     }
     if is_charm_class(base.item_class) {
         if item.quality != 0i32 {
             fail item_err("${item.name}: Charm quality must be 0")
         }
-    } else if is_flask_class(base.item_class) {
-        if item.quality < 0i32 || item.quality > 20i32 {
-            fail item_err("${item.name}: Flask quality must be in [0, 20]")
-        }
-    } else {
-        let max_q = max_item_quality(loc.max_quality_bonus + 10.0)
-        if item.quality < 0i32 || item.quality > max_q {
-            fail item_err("${item.name}: quality out of range [0, ${max_q}]")
-        }
-    }
-    // "Can only be used on items at or above maximum quality", and adds up to 10%.
-    if item.infused != 0i32 {
-        let has = if item.catalyst.is_empty() { item.quality } else { item.catalyst_quality }
-        if item.infused < 0i32 || item.infused > 10i32 || has != std.num.min(50i32, max_item_quality(loc.max_quality_bonus) + item.infused) {
-            fail item_err("${item.name}: quality ${has}% does not fit ${item.infused}% from Infusers")
-        }
+    } else if item.quality < 0i32 || item.quality > sebbuild.poe_types.MAX_ITEM_QUALITY {
+        fail item_err("${item.name}: quality out of range [0, ${sebbuild.poe_types.MAX_ITEM_QUALITY}]")
     }
     let eff_q: f64 = item.quality.to_f64()
     let q_mult: f64 = clamp_non_neg(1.0 + eff_q / 100.0)

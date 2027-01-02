@@ -87,24 +87,3 @@ pub fn catalyst_helps(db: ItemDatabase, item: sebbuild.poe_types.LiteralItem, na
     for a in item.affixes { if b.line(a.text, db.line_tags.of_affix(a, false), true) != a.text { return true } }
     false
 }
-
-// Quality stops at 20%, more with "to Maximum Quality", and never passes 50%
-// (Version_1.0.0.txt:1511).
-pub fn max_item_quality(bonus: f64) -> i32 {
-    std.num.min(50i32, 20i32 + sebbuild.poe_types.lua_round(std.f64.max(0.0, bonus)).to_i32())
-}
-
-// The most quality this item can have without Infusers.
-pub fn max_normal_quality(db: ItemDatabase, item: sebbuild.poe_types.LiteralItem) -> i32 {
-    let bonus = 0.0
-    let lines = item_all_explicit_lines(item)
-    for l in item.implicit_lines_override { lines.push(l.clone()) }
-    if item.implicit_lines_override.is_empty() {
-        if db.find_base(item.base_name) is .Some(id) { for l in db.bases[id.to_u64()].implicit_lines { lines.push(l.clone()) } }
-    }
-    for l in lines {
-        if !l.contains("aximum Quality") { continue }
-        for op in db.rules.line(l, .Ring) { if op.stat_id == LOCAL_STAT_MAX_QUALITY_BONUS { bonus += op.val } }
-    }
-    max_item_quality(bonus)
-}

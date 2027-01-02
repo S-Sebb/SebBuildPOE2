@@ -908,8 +908,8 @@ pub fn validate_flask_charm_policy(item_class: str, affixes: [sebbuild.poe_types
     if is_ch && quality != 0i32 {
         errors.push("${item_class}: quality must be 0")
     }
-    if is_fl && (quality < 0i32 || quality > 20i32) {
-        errors.push("${item_class}: quality outside [0, 20]")
+    if is_fl && (quality < 0i32 || quality > sebbuild.poe_types.MAX_ITEM_QUALITY) {
+        errors.push("${item_class}: quality outside [0, ${sebbuild.poe_types.MAX_ITEM_QUALITY}]")
     }
     errors
 }

@@ -129,11 +129,6 @@ fn finalize_item_preserving_ilvl(
 ) -> Option<sebbuild.poe_types.LiteralItem> {
     let saved_ilvl = it.ilvl
     let attempt = sebbuild.poe_gear_synth.clone_literal_item(it)
-    // A change can add or take away the modifier that allowed the last of the quality.
-    let most = std.num.min(50i32, sebbuild.poe_items.max_normal_quality(item_db, it) + it.infused)
-    if !it.catalyst.is_empty() {
-        attempt.catalyst_quality = if it.infused > 0i32 { most } else { std.num.min(it.catalyst_quality, most) }
-    } else if it.infused > 0i32 { attempt.quality = most }
     let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
         .Some(sebbuild.poe_items.finalize_item(item_db, mut attempt, 0i32, false)?)
     } catch {
@@ -1515,7 +1510,7 @@ pub fn rebuild_rare_for_res(
     if is_weapon_item_class(base_def.item_class) { return .None }
     let keep_iir = stage.min_item_rarity > 0.0 && sebbuild.poe_opt_repairs.item_iir_pct(cur_it) > 0.0
     let keep_sp = sebbuild.poe_opt_repairs.item_global_stat(cur_it, sebbuild.poe_types.STAT_SPIRIT) > 0.0
-    let quality = if stage.is_campaign() { cur_it.quality } else { 20i32 }
+    let quality = if stage.is_campaign() { cur_it.quality } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
     synth_rare_on_base(
         item_db, stage, slot, base_def, quality, kept_augs,
         cur_it.anoint_node, cur_it.anoint_name, 0i32, focus_stat, keep_iir, keep_sp, ci_active,
@@ -1850,7 +1845,7 @@ pub fn build_iir_rare_cands(
     }
     let kept_augs = if cur_it.rarity == .Rare { cur_it.augments.view_of() } else { [] }
     let keep_sp = slot == .Amulet || sebbuild.poe_opt_repairs.item_global_stat(cur_it, sebbuild.poe_types.STAT_SPIRIT) > 0.0
-    let quality = if stage.is_campaign() { cur_it.quality } else { 20i32 }
+    let quality = if stage.is_campaign() { cur_it.quality } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
     for bid in base_ids.view_of() {
         let base_def = item_db.bases[bid.to_u64()]
         if is_weapon_item_class(base_def.item_class) { continue }
@@ -2469,7 +2464,7 @@ pub fn resynth_rare_for_ehp(
     cur_it: sebbuild.poe_types.LiteralItem,
     keep_iir: bool,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
-    let quality = if stage.is_campaign() { cur_it.quality } else { 20i32 }
+    let quality = if stage.is_campaign() { cur_it.quality } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
     let base_id = if is_armour_item_class(item_class_for_slot(slot)) {
         match best_ehp_armour_base_id(item_db, stage, slot, ci_active, cur_it.base_name) {
             .Some(bid) => {
@@ -2523,7 +2518,7 @@ priv fn resynth_rare_for_ehp_with_needs_attrs(
     max_dex: i32,
     max_int: i32,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
-    let quality = if stage.is_campaign() { cur_it.quality } else { 20i32 }
+    let quality = if stage.is_campaign() { cur_it.quality } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
     let base_id = if is_armour_item_class(item_class_for_slot(slot)) {
         match best_ehp_armour_base_id_for_attrs(item_db, stage, slot, ci_active, cur_it.base_name, max_str, max_dex, max_int) {
             .Some(bid) => {

@@ -12648,6 +12648,10 @@ priv fn validate_with_jewel_bundles(
     if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(ehp_min) {
         errors.push("EHP below stage floor")
     }
+    for it in state.items.view_of() {
+        let q = std.num.max(it.quality, it.catalyst_quality)
+        if q > sebbuild.poe_types.MAX_ITEM_QUALITY { errors.push("${it.slot.as_str()} ${it.name} has ${q}% quality, more than the ${sebbuild.poe_types.MAX_ITEM_QUALITY}% allowed") }
+    }
     // Audit B #12: Enforce per-slot budget cap violations from `poe_economy` in addition to total build budget!
     let saw_total_cap_err: bool = false
     for v in cost_bd.violations.view_of() {

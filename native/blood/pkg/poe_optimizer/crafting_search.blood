@@ -67,8 +67,6 @@ priv fn with_catalyst(
     let t = it.clone()
     t.catalyst = name.clone()
     t.catalyst_quality = quality
-    // The Infuser comes last, on full quality.
-    if quality < sebbuild.poe_items.max_normal_quality(world.items, it) { t.infused = 0i32 }
     if it.slot == .Body && !name.is_empty() { t.quality = 0i32 }
     finalize_item_preserving_ilvl(world.items, t)
 }
@@ -86,40 +84,18 @@ priv fn append_catalyst_moves(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
 ) {
     if !catalyst_allowed(world, stage, it) { return }
-    let most = sebbuild.poe_items.max_normal_quality(world.items, it)
     for name in sebbuild.poe_items.CATALYSTS {
         if !sebbuild.poe_items.catalyst_helps(world.items, it, name) { continue }
         let q = 0i32
-        while q < most {
-            q = std.num.min(q + 10i32, most)
-            if name == it.catalyst && q + it.infused == it.catalyst_quality { continue }
+        while q < sebbuild.poe_types.MAX_ITEM_QUALITY {
+            q = std.num.min(q + 10i32, sebbuild.poe_types.MAX_ITEM_QUALITY)
+            if name == it.catalyst && q == it.catalyst_quality { continue }
             if with_catalyst(world, it, name, q) is .Some(fin) { out.push(PolishMove { item: .Some(fin) }) }
         }
     }
     if !it.catalyst.is_empty() {
         if with_catalyst(world, it, "", 0i32) is .Some(fin) { out.push(PolishMove { item: .Some(fin) }) }
     }
-}
-
-// More quality from Vaal Infusers, in steps of 2% because each is dearer than the one
-// before (`infusion_cost_div`).
-priv fn append_infusion_moves(
-    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
-) {
-    if stage.is_campaign() || it.is_sanctified || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0
-        || sebbuild.poe_economy.infuser_for(world.economy, it).is_empty() { return }
-    for n in [0i32, 2i32, 4i32, 6i32, 8i32, 10i32] {
-        if n == it.infused { continue }
-        if infused_by(world, it, n) is .Some(fin) { out.push(PolishMove { item: .Some(fin) }) }
-    }
-}
-
-priv fn infused_by(world: sebbuild.poe_sim.WorldContext, it: sebbuild.poe_types.LiteralItem, n: i32) -> Option<sebbuild.poe_types.LiteralItem> {
-    let t = it.clone()
-    t.infused = n
-    let most = sebbuild.poe_items.max_normal_quality(world.items, it)
-    if it.catalyst.is_empty() { t.quality = std.num.min(50i32, most + n) } else { t.catalyst_quality = std.num.min(50i32, most + n) }
-    finalize_item_preserving_ilvl(world.items, t)
 }
 
 // Another item for the place of `it`, which has a Catalyst. Compared without one, the other
@@ -129,8 +105,7 @@ priv fn catalysed_like(
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     let out: Vec<sebbuild.poe_types.LiteralItem> = [other.clone()]
     if it.catalyst.is_empty() || !catalyst_allowed(world, stage, other) { return out }
-    let most = sebbuild.poe_items.max_normal_quality(world.items, other)
-    let quality = if it.catalyst_quality >= sebbuild.poe_items.max_normal_quality(world.items, it) { most } else { std.num.min(it.catalyst_quality, most) }
+    let quality = it.catalyst_quality
     let same = sebbuild.poe_items.catalyst_helps(world.items, other, it.catalyst)
     for name in sebbuild.poe_items.CATALYSTS {
         let fits = if same { name == it.catalyst } else { sebbuild.poe_items.catalyst_helps(world.items, other, name) }
