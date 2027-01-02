@@ -26,7 +26,46 @@ test "one limited Augment per weapon set in use, and every item in its own slot"
         st.items = [worn(.Weapon1, "Greatsword", [rune.clone(), "Soul Core of Quipolatl (weapon)"])]
         assert wearing_errors(world, stage, st).is_empty()
         st.items = [worn(.Helmet, "Runemastered Guarded Helm", ["Tecrod's Gaze (helmet)"]), worn(.Body, "Ornate Ringmail", ["Amanamu's Gaze (body armour)"])]
-        assert wearing_errors(world, stage, st).len() == 1u64
+        let ancient_errs = wearing_errors(world, stage, st)
+        assert ancient_errs.len() == 1u64 && ancient_errs[0] == "Limited to 1, but 2 are socketed at once: Tecrod's Gaze, Amanamu's Gaze"
+
+        // Direct augment_ids fast path (including 0u16) matches key-lookup behavior.
+        let id_helm = worn(.Helmet, "Runemastered Guarded Helm", ["Tecrod's Gaze (helmet)"])
+        let id_body = worn(.Body, "Ornate Ringmail", ["Amanamu's Gaze (body armour)"])
+        let tecrod_opt = world.items.find_augment_for_key("Tecrod's Gaze (helmet)")
+        if tecrod_opt is .None { tecrod_opt = world.items.find_augment_for_key("Tecrod's Gaze") }
+        let amanamu_opt = world.items.find_augment_for_key("Amanamu's Gaze (body armour)")
+        if amanamu_opt is .None { amanamu_opt = world.items.find_augment_for_key("Amanamu's Gaze") }
+        assert tecrod_opt is .Some(_) && amanamu_opt is .Some(_)
+        let .Some(tecrod_id) = tecrod_opt else { return }
+        let .Some(amanamu_id) = amanamu_opt else { return }
+        id_helm.augment_ids = [tecrod_id]
+        id_body.augment_ids = [amanamu_id]
+        st.items = [id_helm, id_body]
+        let ancient_id_errs = wearing_errors(world, stage, st)
+        assert ancient_id_errs.len() == 1u64 && ancient_id_errs[0] == ancient_errs[0]
+
+        let zero_aug = world.items.augments[0u64]
+        let zero_item = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia",
+            socket_count: 1i32, augments: ["unresolved-placeholder"], augment_ids: [0u16],
+        }
+        st.items = [zero_item]
+        let zero_errs = wearing_errors(world, stage, st)
+        if !zero_aug.can_socket_in_unique {
+            assert zero_errs.len() == 1u64 && zero_errs[0].contains(zero_aug.name)
+        } else {
+            assert zero_errs.is_empty()
+        }
+
+        // Out-of-bounds augment_ids falls back to key lookup.
+        let oob_helm = worn(.Helmet, "Runemastered Guarded Helm", ["Tecrod's Gaze (helmet)"])
+        oob_helm.augment_ids = [65535u16]
+        let oob_body = worn(.Body, "Ornate Ringmail", ["Amanamu's Gaze (body armour)"])
+        oob_body.augment_ids = [65535u16]
+        st.items = [oob_helm, oob_body]
+        let oob_errs = wearing_errors(world, stage, st)
+        assert oob_errs.len() == 1u64 && oob_errs[0] == ancient_errs[0]
 
         st.items = [worn(.Gloves, "Runemastered Stacked Sabatons", [])]
         assert wearing_errors(world, stage, st).len() == 1u64
@@ -110,6 +149,15 @@ test "one limited Augment per weapon set in use, and every item in its own slot"
         st.items = [tabula.clone()]
         assert wearing_errors(world, stage, st).is_empty()
         tabula.augments = ["Desert Rune (armour)"]
+        st.items = [tabula.clone()]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // "No Sockets" takes priority over jewel-socket lines/name, and override "Bejewelled" forces 0 sockets.
+        tabula.augments = []
+        tabula.implicit_lines_override = ["No Sockets"]
+        st.items = [tabula.clone()]
+        assert wearing_errors(world, stage, st).len() == 1u64
+        tabula.implicit_lines_override = ["Bejewelled"]
         st.items = [tabula]
         assert wearing_errors(world, stage, st).len() == 1u64
     }
