@@ -104,6 +104,18 @@ pub struct LayoutScores {
     pub wave_mask: u64 = 0u64,
     pub manual_seen: u64 = 0u64,
     pub manual_repeated: u64 = 0u64,
+    // Least EHP of weapon sets 1 and 2, and in the worst second, over the scored replays.
+    // Pools that pay for skills settle there, which the short windows never show (G-MECH-11).
+    pub ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
+    pub fight_ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
+    pub low_ehp: f64 = std.f64.INFINITY,
+}
+
+pub fn LayoutScores.defend(mut m: LayoutScores, c: SustainCase, r: sebbuild.poe_types.SimResult) {
+    if !c.scored { return }
+    m.ehp = [std.f64.min(m.ehp[0u64], r.sim_ehp_ws1), std.f64.min(m.ehp[1u64], r.sim_ehp_ws2)]
+    m.fight_ehp = [std.f64.min(m.fight_ehp[0u64], r.fight_ehp[0u64]), std.f64.min(m.fight_ehp[1u64], r.fight_ehp[1u64])]
+    m.low_ehp = std.f64.min(m.low_ehp, r.low_ehp)
 }
 
 pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.poe_types.TimelineReport) {
@@ -163,6 +175,10 @@ priv fn first_sustain_failure(
         seen = marks_after(seen, tl)
         measured.observe(c, tl)
         if !c.passes(tl) { return .Some(c.failure(tl)) }
+        measured.defend(c, result)
+        if c.scored && !stage.meets_ehp_floor(result.sim_ehp_min) {
+            return .Some("EHP below stage floor in the ${c.name} pack replay: ${result.sim_ehp_min.to_i64()}, because costs, drains or damage to itself keep what protects it low")
+        }
     }
     .None
 }
@@ -185,8 +201,9 @@ pub fn beats_finalist(
         replay.fail_fast = true
         let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), replay, .None, mut memo)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
-        if !c.passes(tl) { return false }
+        if !c.passes(tl) || !stage.meets_ehp_floor(result.sim_ehp_min) { return false }
         measured.observe(c, tl)
+        measured.defend(c, result)
     }
     if score_measured_layouts(world, spec, stage, state, measured).objective <= objective { return false }
     enforce_final_sustain_cached(world, spec, stage, state, mut r, mut memo)
@@ -410,12 +427,18 @@ priv fn measure_hydrated_layouts(
         let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, c.replay, .None, mut memo)
         let tl = if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
         measured.observe(c, tl)
+        measured.defend(c, r)
         if c.replay.is_wave() { sim.exp_timeline = tl.clone() }
         else {
             if first { sim.clear_timeline = tl.clone() }
             first = false
         }
     }
+    sim.sim_ehp_ws1 = std.f64.min(sim.sim_ehp_ws1, measured.ehp[0u64])
+    sim.sim_ehp_ws2 = std.f64.min(sim.sim_ehp_ws2, measured.ehp[1u64])
+    sim.sim_ehp_min = std.f64.min(sim.sim_ehp_ws1, sim.sim_ehp_ws2)
+    sim.fight_ehp = [std.f64.min(sim.fight_ehp[0u64], measured.fight_ehp[0u64]), std.f64.min(sim.fight_ehp[1u64], measured.fight_ehp[1u64])]
+    sim.low_ehp = std.f64.min(sim.low_ehp, measured.low_ehp)
     sim.clear_dps = measured.clear
     if !stage.is_campaign() { sim.exp_clear_dps = measured.wave }
     measured

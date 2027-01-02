@@ -13499,6 +13499,13 @@ priv fn evaluate_hydrated_windows(
         low_ehp = std.f64.min(low_ehp, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))
         low_ehp = std.f64.min(low_ehp, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false))
     }
+    if measured is .Some(m) {
+        ehp_ws1 = std.f64.min(ehp_ws1, m.ehp[0u64])
+        ehp_ws2 = std.f64.min(ehp_ws2, m.ehp[1u64])
+        cbt_ehp_ws1 = std.f64.min(cbt_ehp_ws1, m.fight_ehp[0u64])
+        cbt_ehp_ws2 = std.f64.min(cbt_ehp_ws2, m.fight_ehp[1u64])
+        low_ehp = std.f64.min(low_ehp, m.low_ehp)
+    }
     let ehp_min: f64 = std.f64.min(ehp_ws1, ehp_ws2)
     low_ehp = std.f64.min(low_ehp, ehp_min)
     let def_min = if ehp_ws1 <= ehp_ws2 { def_ws1 } else { def_ws2 }

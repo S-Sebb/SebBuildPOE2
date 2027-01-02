@@ -8384,3 +8384,29 @@ test "an attack kept from the stage before or used for both roles is not learned
     assert new_main_attacks(["Viper Strike", "Dagger Stab"], st) == 1i32
 }
 
+
+test "The long pack replays of a finalist decide its EHP, not only the short windows" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ma = sebbuild.poe_opt_io.load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let spec = make_build_spec(ma)
+        let sr = ma.results.stages[8u64]
+        let stage = ma.stage_specs[8u64]
+        let short = evaluate_build_state(world, spec, stage, sr.state)
+        assert short.sim_ehp_min >= stage.min_pob_ehp
+        assert !short.legality_errors.contains("EHP below stage floor")
+        // One layout in which weapon set 2 has little left: only the scored replays count.
+        let weak = short.clone()
+        weak.sim_ehp_ws2 = 9000.0
+        weak.low_ehp = 4000.0
+        let cases = sustain_cases()
+        let measured = LayoutScores {}
+        for c in cases { if !c.scored { measured.defend(c, weak) } }
+        assert measured.ehp[1u64] == std.f64.INFINITY
+        measured.defend(cases[0u64], weak)
+        let long = score_measured_layouts(world, spec, stage, sr.state, measured)
+        assert long.sim_ehp_ws1 == short.sim_ehp_ws1
+        assert long.sim_ehp_min == 9000.0 && long.low_ehp == 4000.0
+        assert long.legality_errors.contains("EHP below stage floor")
+    }
+}
