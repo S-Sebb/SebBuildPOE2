@@ -6952,7 +6952,7 @@ fn check_xml_config_inflation_container(
             let enabled_raw = sebbuild.poe_export_core.ascii_lower_str(
                 (sebbuild.poe_pob_runner.elem_get_attr(child, "enabled") ?? "true").trim()
             )
-            if enabled_raw != "false" && !child.text.trim().is_empty() {
+            if enabled_raw != "false" && !child.text.trim().is_empty() && child.text.trim() != sebbuild.poe_types.POB_OFF_HAND_RULE {
                 sebbuild.poe_audit_core.push_finding(
                     mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
                     "$label: enabled <CustomModifierBlock> is forbidden (no config inflation)",

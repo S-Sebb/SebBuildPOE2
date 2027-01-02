@@ -91,6 +91,19 @@ pub struct PobXmlOptions {
     pub energy_shield: f64 = 0.0,
     pub mana: f64 = 0.0,
     pub total_ehp: f64 = 0.0,
+    // A stage holds a two-handed weapon in its off-hand.
+    pub two_handed_off_hand: bool = false,
+}
+
+// PoB2 0.28 checks an off-hand against the passives of the stage shown before
+// (Classes/ItemsTab.lua:2871-2888) and takes a two-handed one out for good when that stage
+// lacks Giant's Blood. With this line in every stage it stays. It changes no number: PoB2
+// reads the flag only to allow the weapon (Modules/CalcSetup.lua:1211, 1301).
+fn push_off_hand_rule(mut out: std.bytes.Bytes, opts: PobXmlOptions) {
+    if !opts.two_handed_off_hand { return () }
+    out.push_str("      <CustomModifierBlock title=\"Keeps both weapons when you change stage\" enabled=\"true\">")
+    out.push_str(sebbuild.poe_types.POB_OFF_HAND_RULE)
+    out.push_str("</CustomModifierBlock>\n")
 }
 
 fn fmt_rounded_stat(val: f64) -> str {
@@ -1082,6 +1095,7 @@ pub fn build_pob2_xml_with_weapon_sets(
             } else if any_cc {
                 push_campaign_choice_inputs_for_act(mut out, first_cc, ac)
             }
+            push_off_hand_rule(mut out, opts)
             out.push_str("    </ConfigSet>\n")
         }
         out.push_str("  </Config>\n")
@@ -1102,6 +1116,7 @@ pub fn build_pob2_xml_with_weapon_sets(
         if any_cc {
             push_campaign_choice_inputs_for_act(mut out, first_cc, first_ac)
         }
+        push_off_hand_rule(mut out, opts)
         out.push_str("    </ConfigSet>\n")
         out.push_str("  </Config>\n")
     }

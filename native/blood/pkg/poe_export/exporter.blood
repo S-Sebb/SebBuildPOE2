@@ -4590,6 +4590,19 @@ fn is_item_active_for_ws_in_export(
     }
 }
 
+fn has_two_handed_off_hand(results: sebbuild.poe_types.UnifiedBuildResults, item_db_opt: Option<sebbuild.poe_items.ItemDatabase>) -> bool {
+    let .Some(idb) = item_db_opt else { return false }
+    for sr in results.stages {
+        for it in sr.state.items {
+            if it.slot != .Offhand1 && it.slot != .Offhand2 { continue }
+            if idb.find_base(it.base_name) is .Some(b) {
+                if sebbuild.poe_items.is_two_hand_weapon_class(idb.bases[b.to_u64()].item_class) { return true }
+            }
+        }
+    }
+    false
+}
+
 fn affinity_item_export(idb: sebbuild.poe_items.ItemDatabase, it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_jewels.AffinityItem {
     sebbuild.poe_jewels.AffinityItem {
         slot: sebbuild.poe_types.ItemSlot.as_str(it.slot),
@@ -6572,6 +6585,7 @@ fn build_pob2_xml_with_measured_ehp(
         energy_shield: last_es,
         mana: last_mana,
         total_ehp: last_ehp,
+        two_handed_off_hand: has_two_handed_off_hand(results, item_db_opt),
     }
     let xml_raw = match sebbuild.poe_export_core.build_pob2_xml_with_weapon_sets(pob_stages.view_of(), opts) {
         .Ok(x) => x,

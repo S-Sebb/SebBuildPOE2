@@ -1,5 +1,8 @@
 namespace sebbuild.poe_types
 
+/// The only custom modifier an exported PoB2 file may hold; see poe_export_core/pob_xml.blood.
+pub const POB_OFF_HAND_RULE: str = "You can wield Two-Handed Axes, Maces and Swords in one hand"
+
 priv fn grants_giants_blood(it: LiteralItem) -> bool {
     if it.rarity != .Unique { return false }
     if it.name == "The Bringer of Rain" { return true }

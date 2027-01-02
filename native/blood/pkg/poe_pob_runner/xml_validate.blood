@@ -1091,7 +1091,7 @@ priv fn validate_config_container(container: XmlElem, label: str, wl: QuestWhite
         let child = container.children[i]
         if child.tag == "CustomModifierBlock" {
             let enabled_raw = ascii_lower((elem_get_attr(child, "enabled") ?? "true").trim())
-            if enabled_raw != "false" && child.text.trim().len() > 0u64 {
+            if enabled_raw != "false" && child.text.trim().len() > 0u64 && child.text.trim() != sebbuild.poe_types.POB_OFF_HAND_RULE {
                 fail pob_validation_error("${label}: enabled <CustomModifierBlock> is forbidden (no config inflation)")
             }
             continue

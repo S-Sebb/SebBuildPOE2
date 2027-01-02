@@ -82,6 +82,7 @@ test "rejects anti-inflation violations in PoB2 XML" {
     assert_err_xml(make_10_stage_xml("", "", "<Slot name=\"Weapon 1\" itemId=\"1\"/>"))
     assert_err_xml(make_10_stage_xml("<ConfigSet id=\"1\"/><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/>", "", ""))
     assert_err_xml(make_10_stage_xml("<CustomModifierBlock enabled=\"true\">+1000 Life</CustomModifierBlock>", "", ""))
+    assert_err_xml(make_10_stage_xml("<CustomModifierBlock enabled=\"true\">${sebbuild.poe_types.POB_OFF_HAND_RULE}\n+1000 Life</CustomModifierBlock>", "", ""))
     assert_err_xml(make_10_stage_xml("<Placeholder name=\"foo\" string=\"bar\"/>", "", ""))
     assert_err_xml(make_10_stage_xml("<Input name=\"enemyIsBoss\" string=\"Shaper\"/><Input name=\"resistancePenalty\" number=\"-60\"/>", "", ""))
     assert_err_xml(make_10_stage_xml("<Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"0\"/>", "", ""))
