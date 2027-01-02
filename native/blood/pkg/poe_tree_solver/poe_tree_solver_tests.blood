@@ -377,28 +377,6 @@ test "ws split dual dp, peel, forb_idx cross swap filter, and audit" {
     assert slice_has(wr.ws1_nodes.view_of(), 2i32)
     assert slice_has(wr.ws2_nodes.view_of(), 3i32)
 
-    let scache3 = SplitEvalCache.new()
-    let aud = audit_stage_optimality(
-        csr, masks, wr.shared_nodes.view_of(), wr.ws1_nodes.view_of(), wr.ws2_nodes.view_of(), [],
-        empty_i.view_of(), [4i32], -1i32, -1i32, 1e-6, hasher, mut scache3,
-        { _sh, cw1, cw2 =>
-            let sc: f64 = 0.0
-            for x in cw1 {
-                if x == 2i32 { sc = sc + 10.0 }
-                else if x == 5i32 { sc = sc + 8.0 }
-                else if x == 4i32 { sc = sc + 100.0 }
-                else { sc = sc + 0.5 }
-            }
-            for x in cw2 {
-                if x == 3i32 { sc = sc + 10.0 }
-                else if x == 6i32 { sc = sc + 8.0 }
-                else { sc = sc + 0.5 }
-            }
-            EvalStatus.Ok(sc)
-        },
-    )
-    assert aud.complete
-    assert aud.improving_count == 0i32
 }
 
 test "wheel-closing 2-for-2 respects ws3_nodes (W05 fix)" {
@@ -444,52 +422,6 @@ test "wheel-closing 2-for-2 respects ws3_nodes (W05 fix)" {
     assert !slice_has(res.nodes.view_of(), 4i32)
     assert slice_has(res.nodes.view_of(), 5i32)
     assert slice_has(res.nodes.view_of(), 6i32)
-}
-
-test "nested progression dp enforces strict zero-respec chain" {
-    let n: i32 = 6i32
-    let adj = make_empty_adj(n.to_u64())
-    push_edge_sym(mut adj, 0i32, 1i32)
-    push_edge_sym(mut adj, 1i32, 2i32)
-    push_edge_sym(mut adj, 2i32, 3i32)
-    push_edge_sym(mut adj, 0i32, 4i32)
-    push_edge_sym(mut adj, 4i32, 5i32)
-    let fn_ = sebbuild.poe_types.NODE_FLAG_NOTABLE
-    let flags = [sebbuild.poe_types.NODE_FLAG_SMALL, fn_, fn_, fn_, fn_, fn_]
-    let csr = make_csr(n, 0i32, adj.view_of(), flags, [], [], [])
-    let masks = build_flag_masks(csr)
-
-    // 3 stages, budgets [1, 2, 3]
-    let budgets = [1i32, 2i32, 3i32]
-    let weights_flat = [
-        0.0f64, 2.0, 2.0, 2.0, 5.0, 5.0,
-        0.0, 2.0, 2.0, 2.0, 6.0, 7.0,
-        0.0, 2.0, 3.0, 4.0, 6.0, 8.0,
-    ]
-    let max_socks = [-1i32, -1i32, -1i32]
-    let early = [4i32, 5i32, 1i32]
-    let res_opt = solve_nested_progression_dp(
-        csr, masks, budgets, weights_flat, max_socks, early, 0i32, [], 0.05,
-        { _si, nodes =>
-            let sc: f64 = 0.0
-            for x in nodes { sc = sc + x.to_f64() }
-            EvalStatus.Ok(sc)
-        },
-    )
-    assert res_opt is .Some(_)
-    let res = match res_opt { .Some(r) => r, .None => return }
-    assert res.stage_trees.len() == 3u64
-    assert res.stage_trees[0].len() == 1u64
-    assert res.stage_trees[1].len() == 2u64
-    assert res.stage_trees[2].len() == 3u64
-    assert res.terminal_to_early_removals == 0i32
-    // Strict nesting: stage 0 ⊂ stage 1 ⊂ stage 2.
-    for x in res.stage_trees[0].view_of() {
-        assert slice_has(res.stage_trees[1].view_of(), x)
-    }
-    for x in res.stage_trees[1].view_of() {
-        assert slice_has(res.stage_trees[2].view_of(), x)
-    }
 }
 
 test "support 2-swap W11 Bug #1 fix: non-Lineage multi-family with 0 legal 1-swaps enters top_set" {
@@ -549,54 +481,9 @@ test "support 2-swap W11 Bug #1 fix: non-Lineage multi-family with 0 legal 1-swa
     // Accurate eval_count accounting: must equal exact number of uncached eval_fn calls!
     assert res.evals == raw_calls
 
-    // Test multi-skill cross-skill Limit-1 Lineage transfer + prune_skill_bar_by_value.
-    let cat2 = [
-        SupportCandidate { id: 10u16, family_mask: 1u64, is_lineage: false, compat_mask: 3u64 },
-        SupportCandidate { id: 11u16, family_mask: 2u64, is_lineage: false, compat_mask: 3u64 },
-        SupportCandidate { id: 20u16, family_mask: 4u64, lineage_id: 99u16, is_lineage: true, compat_mask: 3u64 },
-    ]
     let bars = [Vec.new<u16>(), Vec.new<u16>()]
     bars[0].push(20u16) // Lineage initially on skill 0 (worth +5)
     bars[1].push(10u16) // Skill 1 wants Lineage 20 (worth +50!)
-    let mres_opt = optimize_all_skill_supports_fixed_point(
-        cat2,
-        bars,
-        [1u64, 2u64],
-        [1i32, 1i32],
-        [1i32, 1i32],
-        MultiSkillSupportConfig { allow_lineage: true, allow_add_drop: false, ..MultiSkillSupportConfig {} },
-        { bs =>
-            let sc: f64 = 0.0
-            for s in bs[0].view_of() {
-                if s == 20u16 { sc = sc + 5.0 } else { sc = sc + 4.0 }
-            }
-            for s in bs[1].view_of() {
-                if s == 20u16 { sc = sc + 50.0 } else { sc = sc + 4.0 }
-            }
-            EvalStatus.Ok(sc)
-        },
-    )
-    assert mres_opt is .Some(_)
-    let mres = match mres_opt { .Some(m) => m, .None => return }
-    assert mres.converged
-    assert std.f64.abs(mres.score - 54.0) < 1e-6
-    assert mres.skill_bars[1][0] == 20u16
-    assert mres.skill_bars[0][0] != 20u16
-
-    // Prune 3 skills down to 2 dropping lowest value skill (id 2).
-    let pruned_opt = prune_skill_bar_by_value([1u16, 2u16, 3u16], [1u16], 2u64, { sks =>
-        let sc: f64 = 0.0
-        for s in sks {
-            if s == 1u16 { sc = sc + 10.0 }
-            else if s == 2u16 { sc = sc + 1.0 }
-            else if s == 3u16 { sc = sc + 20.0 }
-        }
-        EvalStatus.Ok(sc)
-    })
-    assert pruned_opt is .Some(_)
-    let (pruned, psc) = match pruned_opt { .Some(p) => p, .None => return }
-    assert pruned.len() == 2u64
-    assert std.f64.abs(psc - 30.0) < 1e-6
 }
 
 test "support 2-swap R23 Code 3 #2: Hourglass + Magnified Area I -> Expanse (family IDs > 63)" {

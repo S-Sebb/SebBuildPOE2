@@ -33,13 +33,6 @@ pub fn EvalStatus.is_timeout(s: EvalStatus) -> bool {
     }
 }
 
-pub fn EvalStatus.score_or(s: EvalStatus, fallback: f64) -> f64 {
-    match s {
-        .Ok(v) => v,
-        _ => fallback,
-    }
-}
-
 @derive(Copy, Eq)
 pub struct EvalMetrics {
     pub boss: f64 = 1.0,
@@ -87,15 +80,6 @@ pub fn SolverRng.next_f64(mut rng: SolverRng) -> f64 {
     v.to_f64() * (1.0 / 9007199254740992.0)
 }
 
-pub fn SolverRng.gauss_approx(mut rng: SolverRng) -> f64 {
-    // Fast deterministic approximate N(0, 1) via Irwin-Hall (sum of 12 uniforms - 6).
-    let s: f64 = 0.0
-    for _ in 0i32..12i32 {
-        s = s + rng.next_f64()
-    }
-    s - 6.0
-}
-
 // ---------------------------------------------------------------------------
 // BitSet88 helpers
 // ---------------------------------------------------------------------------
@@ -118,27 +102,12 @@ pub fn bitset_from_indices(idxs: [i32]) -> sebbuild.poe_types.BitSet88 {
     b
 }
 
-pub fn bitset_clear_all(mut b: sebbuild.poe_types.BitSet88) {
-    for i in 0u64..sebbuild.poe_types.BITSET_WORDS {
-        b.words[i] = 0u64
-    }
-}
-
 pub fn bitset_copy(src: sebbuild.poe_types.BitSet88) -> sebbuild.poe_types.BitSet88 {
     let dst = sebbuild.poe_types.BitSet88.empty()
     for i in 0u64..sebbuild.poe_types.BITSET_WORDS {
         dst.words[i] = src.words[i]
     }
     dst
-}
-
-pub fn bitset_is_disjoint(a: sebbuild.poe_types.BitSet88, b: sebbuild.poe_types.BitSet88) -> bool {
-    for i in 0u64..sebbuild.poe_types.BITSET_WORDS {
-        if (a.words[i] & b.words[i]) != 0u64 {
-            return false
-        }
-    }
-    true
 }
 
 // ---------------------------------------------------------------------------
@@ -209,16 +178,6 @@ pub fn ZobristTreeHasher.hash_bitset(
                 acc = acc ^ h.token(base + bit, domain)
                 rem = rem ^ lsb
             }
-        }
-    }
-    acc
-}
-
-pub fn ZobristTreeHasher.hash_indices(h: ZobristTreeHasher, idxs: [i32], domain: u8) -> u64 {
-    let acc: u64 = 0u64
-    for x in idxs {
-        if x >= 0i32 {
-            acc = acc ^ h.token(x.to_u64(), domain)
         }
     }
     acc
